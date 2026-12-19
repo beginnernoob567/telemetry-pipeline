@@ -61,7 +61,10 @@ ehthumbs.db
 *.log
 logs/
 
-# ── ML model artefacts (if you ever persist Isolation Forest) ─────────────────
+# ── ML model artefacts ─────────────────
 *.pkl
 *.joblib
 models/
+
+# ─── Local ──────────────
+project-tracker/
