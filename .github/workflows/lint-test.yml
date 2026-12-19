@@ -5,6 +5,10 @@ on:
     branches:
       - 'feature/task_**'
       - 'bug/bugfix_**'
+      - 'main'
+  
+  pull-request:
+    types: [opened, reopened]
 
 jobs:
 
