@@ -1,7 +1,0 @@
-name: lint
-run-name: ${{github.action}} is running
-on:
-  push:
-    branches:
-      - 'feature/task_**'
-      - 'bug/bugfix_**'
