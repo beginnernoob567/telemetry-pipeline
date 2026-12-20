@@ -3,8 +3,8 @@ import asyncio
 import logging
 import signal
 
-from storage import create_pool
 from consumer import TelemetryConsumer, run_watchdog
+from storage import create_pool
 
 logging.basicConfig(
     level=logging.INFO,

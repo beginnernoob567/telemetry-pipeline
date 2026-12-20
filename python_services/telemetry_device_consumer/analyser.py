@@ -1,12 +1,12 @@
 # telemetry_device_consumer/analyser.py
 
 import logging
-import numpy as np
-from scipy import stats
-from sklearn.ensemble import IsolationForest
-from dataclasses import dataclass, field
 from collections import defaultdict
-from datetime import datetime, timezone
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+
+import numpy as np
+from sklearn.ensemble import IsolationForest
 
 from config import ISOLATION_FOREST_MIN_READINGS, ISOLATION_FOREST_RETRAIN_EVERY
 
@@ -50,7 +50,7 @@ class AnomalyResult:
     detection_layer: str          # threshold / rolling_zscore / isolation_forest
     message:         str
     timestamp:       datetime = field(
-        default_factory=lambda: datetime.now(timezone.utc)
+        default_factory=lambda: datetime.now(UTC)
     )
 
 

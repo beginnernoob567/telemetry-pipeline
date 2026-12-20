@@ -1,8 +1,9 @@
 # telemetry_device_sim/scenarios.py
 import random
-import time
-from config import METRIC_RANGES, DEGRADATION, SPIKE, DROPOUT
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
+from config import DEGRADATION, DROPOUT, METRIC_RANGES, SPIKE
+
 
 def _device_type(device_id: str) -> str:
     return device_id.split("_")[2]  # IN_BLR_CHIL_01 → CHIL
@@ -27,7 +28,7 @@ def _malformed_baseline(device_type: str) -> dict:
         return {
             "_malformed": {
                 "device_id": f"IN_BLR_{device_type}_07",
-                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "timestamp": datetime.now(UTC).isoformat(),
             }
         }
     elif kind == 1:
@@ -35,7 +36,7 @@ def _malformed_baseline(device_type: str) -> dict:
         return {
             "_malformed": {
                 "device_id": "BADFORMAT",
-                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "timestamp": datetime.now(UTC).isoformat(),
                 "metrics":   _baseline(device_type),
             }
         }

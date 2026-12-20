@@ -1,6 +1,6 @@
 # models.py
 from datetime import datetime
-from typing import Optional
+
 from pydantic import BaseModel, field_validator
 
 
@@ -13,7 +13,7 @@ class TelemetryMessage(BaseModel):
     device_id:  str
     timestamp:  datetime
     metrics:    dict[str, float]
-    scenario:   Optional[str] = None
+    scenario:   str | None = None
 
     @field_validator("device_id")
     @classmethod
@@ -46,7 +46,7 @@ class EnrichedReading(BaseModel):
     unit_id:     str
     timestamp:   datetime
     metrics:     dict[str, float]
-    scenario:    Optional[str] = None
+    scenario:    str | None = None
 
 
 class AlertRecord(BaseModel):

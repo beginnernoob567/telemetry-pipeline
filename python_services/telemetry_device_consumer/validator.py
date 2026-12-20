@@ -1,12 +1,12 @@
 # telemetry_device_consumer/validator.py
 import logging
-import sys
 import os
+import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'common'))
 
-from models import TelemetryMessage, EnrichedReading, FailureRecord
-from device_utils import decode_message, enrich, validate_metrics, is_suspect_zero
+from device_utils import decode_message, enrich, is_suspect_zero, validate_metrics
+from models import EnrichedReading, FailureRecord
 
 logger = logging.getLogger(__name__)
 

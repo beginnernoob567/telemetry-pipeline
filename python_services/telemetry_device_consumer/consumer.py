@@ -1,29 +1,31 @@
 # telemetry_device_consumer/consumer.py
 import asyncio
 import logging
-import sys
 import os
-import json
+import sys
 from typing import defaultdict
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'common'))
 
-from aiokafka import AIOKafkaConsumer
 import asyncpg
+from aiokafka import AIOKafkaConsumer
 
+from alerting import handle_anomalies, resolve_alert
+from analyser import Analyser
 from config import (
-    REDPANDA_BROKERS, CONSUMER_GROUP_ID, TOPICS,
-    DISCONNECTION_THRESHOLD_S, WATCHDOG_INTERVAL_S,
+    CONSUMER_GROUP_ID,
+    DISCONNECTION_THRESHOLD_S,
+    REDPANDA_BROKERS,
+    TOPICS,
+    WATCHDOG_INTERVAL_S,
+)
+from storage import (
+    insert_failure,
+    insert_telemetry,
+    mark_devices_disconnected,
+    update_last_seen,
 )
 from validator import validate
-from storage import (
-    insert_telemetry,
-    insert_failure,
-    update_last_seen,
-    mark_devices_disconnected,
-)
-from analyser import Analyser
-from alerting import handle_anomalies, resolve_alert
 
 logger = logging.getLogger(__name__)
 

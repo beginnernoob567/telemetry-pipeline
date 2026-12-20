@@ -2,7 +2,7 @@
 import asyncio
 import logging
 import random
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from config import BASE_TICK_MS, JITTER_MS
 from producer import TelemetryProducer
@@ -25,7 +25,7 @@ def _build_payload(
     offset_s   = metrics.pop("_timestamp_offset_s", 0)
     is_dup     = metrics.pop("_duplicate", False)
 
-    ts = datetime.now(timezone.utc)
+    ts = datetime.now(UTC)
     if offset_s:
         from datetime import timedelta
         ts = ts + timedelta(seconds=offset_s)

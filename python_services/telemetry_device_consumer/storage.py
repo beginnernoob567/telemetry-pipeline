@@ -1,13 +1,17 @@
 # telemetry_device_consumer/storage.py
 import logging
-import asyncpg
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from models import EnrichedReading, AlertRecord, FailureRecord
+import asyncpg
+
 from config import (
-    POSTGRES_HOST, POSTGRES_PORT,
-    POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD,
+    POSTGRES_DB,
+    POSTGRES_HOST,
+    POSTGRES_PASSWORD,
+    POSTGRES_PORT,
+    POSTGRES_USER,
 )
+from models import AlertRecord, EnrichedReading, FailureRecord
 
 logger = logging.getLogger(__name__)
 
@@ -79,7 +83,7 @@ async def update_last_seen(
     On first sight of a device, inserts a 'healthy' row so the dashboard
     can display it immediately.
     """
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
 
     async with pool.acquire() as conn:
         await conn.execute(
@@ -110,7 +114,7 @@ async def upsert_device_status(
     `since` is only updated when the status actually changes.
     `last_seen` is always updated on every healthy reading.
     """
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
 
     async with pool.acquire() as conn:
         await conn.execute(

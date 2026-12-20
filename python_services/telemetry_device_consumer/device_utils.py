@@ -1,9 +1,9 @@
 #device_utils.py
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from models import TelemetryMessage, EnrichedReading
+from models import EnrichedReading, TelemetryMessage
 
 logger = logging.getLogger(__name__)
 
@@ -125,4 +125,4 @@ def is_suspect_zero(metrics: dict) -> list[str]:
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)

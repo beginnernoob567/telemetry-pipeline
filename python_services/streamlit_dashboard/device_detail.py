@@ -1,15 +1,15 @@
 # streamlit_dashboard/device_detail.py
-import streamlit as st
+
 import pandas as pd
 import plotly.graph_objects as go
-from datetime import datetime, timezone
+import streamlit as st
 
+from config import SEVERITY_COLOURS, STATUS_COLOURS, STATUS_ICONS
 from queries import (
-    get_device_telemetry,
     get_device_alert_history,
     get_device_status,
+    get_device_telemetry,
 )
-from config import SEVERITY_COLOURS, STATUS_COLOURS, STATUS_ICONS
 
 
 def render(device_id: str, on_back):

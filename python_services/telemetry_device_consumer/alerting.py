@@ -1,18 +1,17 @@
 # telemetry_device_consumer/alerting.py
 import logging
-from datetime import datetime, timezone
 
 import asyncpg
 
 from analyser import AnomalyResult
+from config import ALERT_COOLDOWN_S
 from models import AlertRecord
 from storage import (
-    upsert_current_alert,
-    insert_alert_history,
     get_recent_alert,
+    insert_alert_history,
+    upsert_current_alert,
     upsert_device_status,
 )
-from config import ALERT_COOLDOWN_S
 
 logger = logging.getLogger(__name__)
 

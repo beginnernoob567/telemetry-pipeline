@@ -1,11 +1,16 @@
 # streamlit_dashboard/queries.py
 import json
 import logging
+
 import psycopg2
 import psycopg2.extras
+
 from config import (
-    POSTGRES_HOST, POSTGRES_PORT,
-    POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD,
+    POSTGRES_DB,
+    POSTGRES_HOST,
+    POSTGRES_PASSWORD,
+    POSTGRES_PORT,
+    POSTGRES_USER,
 )
 
 logger = logging.getLogger(__name__)

@@ -1,17 +1,17 @@
 # streamlit_dashboard/dashboard.py
-import streamlit as st
-import pandas as pd
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
+import streamlit as st
+
+from config import SEVERITY_COLOURS, STATUS_COLOURS, STATUS_ICONS
 from queries import (
+    get_alert_counts,
+    get_current_alerts,
+    get_failure_count,
     get_fleet_status,
     get_fleet_summary,
-    get_current_alerts,
-    get_alert_counts,
     get_recent_failures,
-    get_failure_count,
 )
-from config import SEVERITY_COLOURS, STATUS_COLOURS, STATUS_ICONS
 
 
 def render(on_device_select):
@@ -22,7 +22,7 @@ def render(on_device_select):
     """
 
     st.title("🏭 Telemetry Pipeline — Fleet Overview")
-    st.caption(f"Last refreshed: {datetime.now(timezone.utc).strftime('%H:%M:%S UTC')}")
+    st.caption(f"Last refreshed: {datetime.now(UTC).strftime('%H:%M:%S UTC')}")
 
     # ── Summary metric cards ──────────────────────────────────────────────────
     summary       = get_fleet_summary()
@@ -59,13 +59,13 @@ def render(on_device_select):
         icon       = STATUS_ICONS.get(status, "❓")
         colour     = STATUS_COLOURS.get(status, "#ffffff")
         since      = device["since"]
-        last_seen  = device["last_seen"]
+        device["last_seen"]
         device_id  = device["device_id"]
 
         # calculate how long in current status
-        now        = datetime.now(timezone.utc)
+        now        = datetime.now(UTC)
         if since and hasattr(since, 'replace'):
-            delta  = now - since.replace(tzinfo=timezone.utc) \
+            delta  = now - since.replace(tzinfo=UTC) \
                      if since.tzinfo is None else now - since
             since_str = _format_duration(delta.total_seconds())
         else:
