@@ -11,8 +11,8 @@ TOPICS = {
 }
 
 # ── Timing ────────────────────────────────────────────────────────────────────
-BASE_TICK_MS      = 200   # base emission interval in milliseconds
-JITTER_MS         = 30    # ± jitter per device, keeps ticks unsynchronised
+BASE_TICK_MS = 200  # base emission interval in milliseconds
+JITTER_MS = 30  # ± jitter per device, keeps ticks unsynchronised
 
 # ── Fleet definition ──────────────────────────────────────────────────────────
 # Format: (device_id, scenario)
@@ -25,7 +25,6 @@ FLEET = [
     ("IN_BLR_CHIL_05", "sensor_dropout"),
     ("IN_BLR_CHIL_06", "out_of_order"),
     ("IN_BLR_CHIL_07", "malformed"),
-
     # Pump-motors
     ("IN_BLR_PUMO_01", "healthy"),
     ("IN_BLR_PUMO_02", "gradual_degradation"),
@@ -38,13 +37,13 @@ FLEET = [
 METRIC_RANGES = {
     "CHIL": {
         "coolant_pressure_psi": (100.0, 140.0),
-        "flow_rate_l_min":      (38.0,  52.0),
-        "ambient_temp_c":       (16.0,  22.0),
+        "flow_rate_l_min": (38.0, 52.0),
+        "ambient_temp_c": (16.0, 22.0),
     },
     "PUMO": {
-        "vibration_rms_mm_s":   (0.5,   3.0),
-        "temperature_c":        (35.0,  55.0),
-        "current_draw_amps":    (10.0,  15.0),
+        "vibration_rms_mm_s": (0.5, 3.0),
+        "temperature_c": (35.0, 55.0),
+        "current_draw_amps": (10.0, 15.0),
     },
 }
 
@@ -52,13 +51,13 @@ METRIC_RANGES = {
 # Which metric degrades per device type, and over how many ticks
 DEGRADATION = {
     "CHIL": {
-        "metric":     "coolant_pressure_psi",
-        "direction":  "down",        # pressure drops
-        "over_ticks": 1500,          
+        "metric": "coolant_pressure_psi",
+        "direction": "down",  # pressure drops
+        "over_ticks": 1500,
     },
     "PUMO": {
-        "metric":     "temperature_c",
-        "direction":  "up",          # temperature rises
+        "metric": "temperature_c",
+        "direction": "up",  # temperature rises
         "over_ticks": 1500,
     },
 }
@@ -66,21 +65,21 @@ DEGRADATION = {
 # ── Spike config ──────────────────────────────────────────────────────────────
 SPIKE = {
     "CHIL": {
-        "metric":       "coolant_pressure_psi",
-        "spike_value":  170.0,       # well above 140 threshold
+        "metric": "coolant_pressure_psi",
+        "spike_value": 170.0,  # well above 140 threshold
         "duration_ticks": 75,
-        "every_ticks":  150,         # spike every ~60 seconds
+        "every_ticks": 150,  # spike every ~60 seconds
     },
     "PUMO": {
-        "metric":       "vibration_rms_mm_s",
-        "spike_value":  9.5,
+        "metric": "vibration_rms_mm_s",
+        "spike_value": 9.5,
         "duration_ticks": 75,
-        "every_ticks":  150,
+        "every_ticks": 150,
     },
 }
 
 # ── Sensor dropout config ─────────────────────────────────────────────────────
 DROPOUT = {
-    "silence_ticks_min": 150,    # minimum silence ~60 seconds
-    "silence_ticks_max": 300,    # maximum silence ~120 seconds
+    "silence_ticks_min": 150,  # minimum silence ~60 seconds
+    "silence_ticks_max": 300,  # maximum silence ~120 seconds
 }

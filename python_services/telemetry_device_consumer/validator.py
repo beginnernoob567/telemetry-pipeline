@@ -3,7 +3,7 @@ import logging
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'common'))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "common"))
 
 from device_utils import decode_message, enrich, is_suspect_zero, validate_metrics
 from models import EnrichedReading, FailureRecord
@@ -16,17 +16,18 @@ class ValidationResult:
     Wraps the outcome of validating a raw Redpanda message.
     Exactly one of `reading` or `failure` will be set.
     """
+
     def __init__(
         self,
-        reading:       EnrichedReading | None = None,
-        failure:       FailureRecord   | None = None,
-        suspect_zeros: list[str]              = None,
-        warnings:      list[str]              = None,
+        reading: EnrichedReading | None = None,
+        failure: FailureRecord | None = None,
+        suspect_zeros: list[str] = None,
+        warnings: list[str] = None,
     ):
-        self.reading       = reading
-        self.failure       = failure
+        self.reading = reading
+        self.failure = failure
         self.suspect_zeros = suspect_zeros or []
-        self.warnings      = warnings      or []
+        self.warnings = warnings or []
 
     @property
     def is_valid(self) -> bool:
@@ -63,7 +64,7 @@ def validate(raw: bytes) -> ValidationResult:
 
     # ── Step 3: metric set validation ─────────────────────────────────────────
     device_type = message.device_id.split("_")[2]
-    warnings    = validate_metrics(device_type, message.metrics)
+    warnings = validate_metrics(device_type, message.metrics)
 
     if warnings:
         for w in warnings:
@@ -71,8 +72,9 @@ def validate(raw: bytes) -> ValidationResult:
 
     # missing ALL expected metrics is a hard failure
     from device_utils import DEVICE_METRICS
+
     expected = DEVICE_METRICS.get(device_type, set())
-    present  = set(message.metrics.keys()) & expected
+    present = set(message.metrics.keys()) & expected
 
     if not present:
         return ValidationResult(
@@ -90,7 +92,8 @@ def validate(raw: bytes) -> ValidationResult:
     if suspect_zeros:
         logger.info(
             "[%s] Suspect zero readings on: %s",
-            message.device_id, suspect_zeros,
+            message.device_id,
+            suspect_zeros,
         )
 
     # ── Step 5: enrich ────────────────────────────────────────────────────────

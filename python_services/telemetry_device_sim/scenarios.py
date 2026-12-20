@@ -13,12 +13,13 @@ def _baseline(device_type: str) -> dict:
     """Generate a clean reading within normal range with small Gaussian noise."""
     metrics = {}
     for metric, (low, high) in METRIC_RANGES[device_type].items():
-        mid   = (low + high) / 2
-        sigma = (high - low) / 8     # keeps ~99% of values inside the range
+        mid = (low + high) / 2
+        sigma = (high - low) / 8  # keeps ~99% of values inside the range
         value = random.gauss(mid, sigma)
         value = round(max(low * 0.95, min(high * 1.05, value)), 2)
         metrics[metric] = value
     return metrics
+
 
 def _malformed_baseline(device_type: str) -> dict:
     """Generate a malformed payload — rotates through different failure types."""
@@ -37,7 +38,7 @@ def _malformed_baseline(device_type: str) -> dict:
             "_malformed": {
                 "device_id": "BADFORMAT",
                 "timestamp": datetime.now(UTC).isoformat(),
-                "metrics":   _baseline(device_type),
+                "metrics": _baseline(device_type),
             }
         }
     else:
@@ -50,21 +51,22 @@ class ScenarioState:
     Holds per-device mutable state so each device's scenario
     progresses independently across ticks.
     """
+
     def __init__(self, device_id: str, scenario: str):
-        self.device_id   = device_id
-        self.scenario    = scenario
+        self.device_id = device_id
+        self.scenario = scenario
         self.device_type = _device_type(device_id)
-        self.tick        = 0
+        self.tick = 0
 
         # gradual degradation
-        self.deg_cfg     = DEGRADATION.get(self.device_type, {})
+        self.deg_cfg = DEGRADATION.get(self.device_type, {})
 
         # sudden spike
-        self.spk_cfg     = SPIKE.get(self.device_type, {})
+        self.spk_cfg = SPIKE.get(self.device_type, {})
         self.spike_ticks_remaining = 0
 
         # sensor dropout
-        self.dro_cfg        = DROPOUT
+        self.dro_cfg = DROPOUT
         self.dropout_remaining = 0
         self.next_dropout_at = random.randint(
             self.dro_cfg["silence_ticks_min"],
@@ -87,29 +89,29 @@ class ScenarioState:
 
     def _scenario_gradual_degradation(self) -> dict:
         metrics = _baseline(self.device_type)
-        metric    = self.deg_cfg["metric"]
+        metric = self.deg_cfg["metric"]
         direction = self.deg_cfg["direction"]
-        over      = self.deg_cfg["over_ticks"]
+        over = self.deg_cfg["over_ticks"]
 
-        low, high  = METRIC_RANGES[self.device_type][metric]
-        progress   = min(self.tick / over, 1.0)   # 0.0 → 1.0 over degradation window
+        low, high = METRIC_RANGES[self.device_type][metric]
+        progress = min(self.tick / over, 1.0)  # 0.0 → 1.0 over degradation window
 
         if direction == "down":
             # drift from midpoint down to 50% below low threshold
-            mid     = (low + high) / 2
-            target  = low * 0.5
+            mid = (low + high) / 2
+            target = low * 0.5
             metrics[metric] = round(mid - (mid - target) * progress, 2)
         else:
             # drift from midpoint up to 50% above high threshold
-            mid     = (low + high) / 2
-            target  = high * 1.5
+            mid = (low + high) / 2
+            target = high * 1.5
             metrics[metric] = round(mid + (target - mid) * progress, 2)
 
         return metrics
 
     def _scenario_sudden_spike(self) -> dict:
         metrics = _baseline(self.device_type)
-        metric  = self.spk_cfg["metric"]
+        metric = self.spk_cfg["metric"]
 
         if self.spike_ticks_remaining > 0:
             metrics[metric] = self.spk_cfg["spike_value"]
@@ -123,7 +125,7 @@ class ScenarioState:
     def _scenario_sensor_dropout(self) -> dict | None:
         if self.dropout_remaining > 0:
             self.dropout_remaining -= 1
-            return None     # no message emitted this tick
+            return None  # no message emitted this tick
 
         if self.tick >= self.next_dropout_at:
             self.dropout_remaining = random.randint(

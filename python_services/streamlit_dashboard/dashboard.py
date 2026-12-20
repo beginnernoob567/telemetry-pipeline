@@ -25,23 +25,23 @@ def render(on_device_select):
     st.caption(f"Last refreshed: {datetime.now(UTC).strftime('%H:%M:%S UTC')}")
 
     # ── Summary metric cards ──────────────────────────────────────────────────
-    summary       = get_fleet_summary()
-    alert_counts  = get_alert_counts()
+    summary = get_fleet_summary()
+    alert_counts = get_alert_counts()
     failure_count = get_failure_count()
 
     col1, col2, col3, col4, col5 = st.columns(5)
 
     with col1:
-        st.metric("✅ Healthy",      summary.get("healthy",      0))
+        st.metric("✅ Healthy", summary.get("healthy", 0))
     with col2:
-        st.metric("🔴 Unhealthy",    summary.get("unhealthy",    0))
+        st.metric("🔴 Unhealthy", summary.get("unhealthy", 0))
     with col3:
         st.metric("⚫ Disconnected", summary.get("disconnected", 0))
     with col4:
         total_alerts = sum(alert_counts.values())
         st.metric("🚨 Active Alerts", total_alerts)
     with col5:
-        st.metric("⚠️ Failures",     failure_count)
+        st.metric("⚠️ Failures", failure_count)
 
     st.divider()
 
@@ -55,36 +55,34 @@ def render(on_device_select):
         return
 
     for device in fleet:
-        status     = device["status"]
-        icon       = STATUS_ICONS.get(status, "❓")
-        colour     = STATUS_COLOURS.get(status, "#ffffff")
-        since      = device["since"]
+        status = device["status"]
+        icon = STATUS_ICONS.get(status, "❓")
+        colour = STATUS_COLOURS.get(status, "#ffffff")
+        since = device["since"]
         device["last_seen"]
-        device_id  = device["device_id"]
+        device_id = device["device_id"]
 
         # calculate how long in current status
-        now        = datetime.now(UTC)
-        if since and hasattr(since, 'replace'):
-            delta  = now - since.replace(tzinfo=UTC) \
-                     if since.tzinfo is None else now - since
+        now = datetime.now(UTC)
+        if since and hasattr(since, "replace"):
+            delta = now - since.replace(tzinfo=UTC) if since.tzinfo is None else now - since
             since_str = _format_duration(delta.total_seconds())
         else:
             since_str = "—"
 
-        col_icon, col_id, col_type, col_status, col_since, col_btn = \
-            st.columns([0.5, 2, 1, 1.2, 1.5, 1])
+        col_icon, col_id, col_type, col_status, col_since, col_btn = st.columns(
+            [0.5, 2, 1, 1.2, 1.5, 1]
+        )
 
         with col_icon:
-            st.markdown(f"<span style='font-size:20px'>{icon}</span>",
-                        unsafe_allow_html=True)
+            st.markdown(f"<span style='font-size:20px'>{icon}</span>", unsafe_allow_html=True)
         with col_id:
             st.markdown(f"**{device_id}**")
         with col_type:
             st.caption(device["device_type"])
         with col_status:
             st.markdown(
-                f"<span style='color:{colour};font-weight:bold'>"
-                f"{status.upper()}</span>",
+                f"<span style='color:{colour};font-weight:bold'>{status.upper()}</span>",
                 unsafe_allow_html=True,
             )
         with col_since:
@@ -105,7 +103,7 @@ def render(on_device_select):
     else:
         for alert in alerts:
             severity = alert["severity"]
-            colour   = SEVERITY_COLOURS.get(severity, "#ffffff")
+            colour = SEVERITY_COLOURS.get(severity, "#ffffff")
 
             with st.container(border=True):
                 c1, c2, c3 = st.columns([2, 1, 1])
@@ -133,12 +131,12 @@ def render(on_device_select):
 
     # ── Pipeline failures ─────────────────────────────────────────────────────
     st.subheader("⚠️ Pipeline Failures (DLQ)")
-    
+
     if "dlq_page" not in st.session_state:
         st.session_state.dlq_page = 0
-    
+
     failures = get_recent_failures(limit=20, offset=st.session_state.dlq_page * 20)
-    
+
     if not failures:
         st.success("No pipeline failures.")
     else:
@@ -149,7 +147,7 @@ def render(on_device_select):
             ):
                 st.code(f["raw_payload"][:500], language="json")
                 st.caption(f"Resolved: {'✅' if f['resolved'] else '❌'}")
-    
+
         c1, c2 = st.columns(2)
         with c1:
             if st.button("← Previous") and st.session_state.dlq_page > 0:
@@ -177,4 +175,4 @@ def _fmt_time(ts) -> str:
         return "—"
     if hasattr(ts, "strftime"):
         return ts.strftime("%H:%M:%S")
-    return str(ts)  
+    return str(ts)

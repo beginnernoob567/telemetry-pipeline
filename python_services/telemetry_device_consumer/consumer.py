@@ -5,7 +5,7 @@ import os
 import sys
 from typing import defaultdict
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'common'))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "common"))
 
 import asyncpg
 from aiokafka import AIOKafkaConsumer
@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 class TelemetryConsumer:
     def __init__(self, pool: asyncpg.Pool):
-        self.pool     = pool
+        self.pool = pool
         self.analyser = Analyser()
         self._consumer: AIOKafkaConsumer | None = None
         self._clean_streak: dict[str, int] = defaultdict(int)
@@ -42,14 +42,15 @@ class TelemetryConsumer:
             *TOPICS,
             bootstrap_servers=REDPANDA_BROKERS,
             group_id=CONSUMER_GROUP_ID,
-            enable_auto_commit=False,       # manual commit after write + analysis
+            enable_auto_commit=False,  # manual commit after write + analysis
             auto_offset_reset="earliest",
-            value_deserializer=lambda v: v, # raw bytes — we decode in validator
+            value_deserializer=lambda v: v,  # raw bytes — we decode in validator
         )
         await self._consumer.start()
         logger.info(
             "Consumer started | brokers=%s | topics=%s",
-            REDPANDA_BROKERS, TOPICS,
+            REDPANDA_BROKERS,
+            TOPICS,
         )
 
     async def stop(self):
@@ -81,7 +82,8 @@ class TelemetryConsumer:
         except Exception as exc:
             logger.error(
                 "Failed to write telemetry for %s: %s",
-                reading.device_id, exc,
+                reading.device_id,
+                exc,
             )
             # do not commit — replay this message on restart
             return
@@ -102,7 +104,8 @@ class TelemetryConsumer:
             return
 
         # ── Step 4: Anomaly detection ─────────────────────────────────────────
-        anomalies = await asyncio.to_thread(self.analyser.analyse,
+        anomalies = await asyncio.to_thread(
+            self.analyser.analyse,
             device_id=reading.device_id,
             device_type=reading.device_type,
             timestamp=reading.timestamp,
@@ -140,7 +143,7 @@ class TelemetryConsumer:
             )
 
         active_metrics = {r["metric"] for r in active}
-        clean_metrics  = set(reading.metrics.keys())
+        clean_metrics = set(reading.metrics.keys())
 
         for metric in active_metrics & clean_metrics:
             await resolve_alert(
@@ -157,8 +160,7 @@ async def run_watchdog(pool: asyncpg.Pool):
     Runs every WATCHDOG_INTERVAL_S seconds.
     """
     logger.info(
-        "Watchdog started — checking every %ds, "
-        "threshold=%ds",
+        "Watchdog started — checking every %ds, threshold=%ds",
         WATCHDOG_INTERVAL_S,
         DISCONNECTION_THRESHOLD_S,
     )

@@ -2,20 +2,16 @@
 import os
 
 # ── Redpanda ──────────────────────────────────────────────────────────────────
-REDPANDA_BROKERS   = os.getenv("REDPANDA_BROKERS", "localhost:9092")
-CONSUMER_GROUP_ID  = os.getenv("CONSUMER_GROUP_ID", "telemetry-consumer-group")
+REDPANDA_BROKERS = os.getenv("REDPANDA_BROKERS", "localhost:9092")
+CONSUMER_GROUP_ID = os.getenv("CONSUMER_GROUP_ID", "telemetry-consumer-group")
 
-TOPICS = [
-    "telemetry.cooling-units",
-    "telemetry.pump-motors",
-    "telemetry.failures"
-]
+TOPICS = ["telemetry.cooling-units", "telemetry.pump-motors", "telemetry.failures"]
 
 # ── TimescaleDB ───────────────────────────────────────────────────────────────
-POSTGRES_HOST     = os.getenv("POSTGRES_HOST",     "localhost")
-POSTGRES_PORT     = int(os.getenv("POSTGRES_PORT", "5432"))
-POSTGRES_DB       = os.getenv("POSTGRES_DB",       "telemetry")
-POSTGRES_USER     = os.getenv("POSTGRES_USER",     "postgres")
+POSTGRES_HOST = os.getenv("POSTGRES_HOST", "localhost")
+POSTGRES_PORT = int(os.getenv("POSTGRES_PORT", "5432"))
+POSTGRES_DB = os.getenv("POSTGRES_DB", "telemetry")
+POSTGRES_USER = os.getenv("POSTGRES_USER", "postgres")
 POSTGRES_PASSWORD = os.getenv("POSTGRES_PASSWORD", "postgres")
 
 DATABASE_URL = (
@@ -24,8 +20,8 @@ DATABASE_URL = (
 )
 
 # ── Analysis ──────────────────────────────────────────────────────────────────
-DISCONNECTION_THRESHOLD_S    = int(os.getenv("DISCONNECTION_THRESHOLD_S", "30"))
-ALERT_COOLDOWN_S             = int(os.getenv("ALERT_COOLDOWN_S",          "300"))
+DISCONNECTION_THRESHOLD_S = int(os.getenv("DISCONNECTION_THRESHOLD_S", "30"))
+ALERT_COOLDOWN_S = int(os.getenv("ALERT_COOLDOWN_S", "300"))
 ISOLATION_FOREST_MIN_READINGS = int(os.getenv("ISOLATION_FOREST_MIN_READINGS", "50"))
 ISOLATION_FOREST_RETRAIN_EVERY = int(os.getenv("ISOLATION_FOREST_RETRAIN_EVERY", "100"))
 
