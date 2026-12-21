@@ -3,7 +3,7 @@ name: telemetry-pipeline
 services:
   # ── Redpanda ───────────────────────────────────────────────────────────────
   redpanda:
-    image: redpandadata/redpanda:latest
+    image: redpandadata/redpanda:v26.3.2
     container_name: redpanda
     command:
       - redpanda
@@ -30,7 +30,7 @@ services:
 
   # ── Redpanda Console (web UI) ──────────────────────────────────────────────
   redpanda-console:
-    image: redpandadata/console:latest
+    image: redpandadata/console:v3.15.0
     container_name: redpanda-console
     ports:
       - "8080:8080"
@@ -44,7 +44,7 @@ services:
 
   # ── TimescaleDB ────────────────────────────────────────────────────────────
   timescaledb:
-    image: timescale/timescaledb:latest-pg16
+    image: timescale/timescaledb:2.32.3-pg16
     container_name: timescaledb
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
@@ -65,7 +65,7 @@ services:
 
   # ── Topic initialisation (runs once, exits) ────────────────────────────────
   redpanda-init:
-    image: redpandadata/redpanda:latest
+    image: redpandadata/redpanda:v26.3.2
     container_name: redpanda-init
     depends_on:
       redpanda:
