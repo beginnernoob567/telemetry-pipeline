@@ -23,7 +23,7 @@ jobs:
             security-events: write
             actions: read
             contents: read
-    # docker:
-    #     uses: ./.github/workflows/docker.yml
-    #     permissions:
-    #         contents: read  
+    docker:
+        uses: ./.github/workflows/docker.yml
+        permissions:
+            contents: read  
