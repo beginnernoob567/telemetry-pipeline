@@ -12,6 +12,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+  
+      - name: Prepare CI environment
+        run: cp .env.example .env
 
       - name: Validate Docker Compose configuration
         run: docker compose config --quiet

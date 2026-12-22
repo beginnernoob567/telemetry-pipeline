@@ -9,13 +9,15 @@ on:
     branches:
       - 'main'
 
+permissions:
+    contents: read
+
 jobs:
     lint-and-test:
         uses: ./.github/workflows/lint-test.yml
     
     codeql:
     # Only run CodeQL on main pushes & PRs to main (matching your original CodeQL trigger)
-        if: github.ref == 'refs/heads/main' || github.event_name == 'pull_request'
         uses: ./.github/workflows/codeql.yml
         permissions:
             security-events: write
