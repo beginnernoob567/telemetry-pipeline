@@ -1,23 +1,39 @@
 name: lint-and-test
-run-name: ${{github.action}} is running
+run-name: "PR #${{ github.event.pull_request.number }}: ${{ github.event.pull_request.title }} (@${{ github.actor }})"
 on:
   push:
     branches:
       - 'feature/task_**'
       - 'bug/bugfix_**'
       - 'main'
-  
   pull_request:
-    types: [opened, reopened]
+    branches:
+      - 'main'
+
+permissions:
+  contents: read
 
 jobs:
-
   lint:
     runs-on: ubuntu-latest
     steps:
-      - run: echo "linting"
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run Ruff linter
+        uses: astral-sh/ruff-action@v3
+        with:
+          version: "0.17.8"
+          args: "check python_services/"
+
+      - name: Run Ruff formatter check
+        uses: astral-sh/ruff-action@v3
+        with:
+          version: "0.17.8"
+          args: "format --check python_services/"
+
+
   test:
-    needs: lint
     runs-on: ubuntu-latest
     steps:
       - run: echo "testing"

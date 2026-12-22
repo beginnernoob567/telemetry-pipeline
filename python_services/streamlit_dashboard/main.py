@@ -21,18 +21,18 @@ st_autorefresh(
 
 # ── Page routing via session state ────────────────────────────────────────────
 if "page" not in st.session_state:
-    st.session_state.page      = "fleet"
+    st.session_state.page = "fleet"
     st.session_state.device_id = None
 
 
 def go_to_device(device_id: str):
-    st.session_state.page      = "device"
+    st.session_state.page = "device"
     st.session_state.device_id = device_id
     st.rerun()
 
 
 def go_to_fleet():
-    st.session_state.page      = "fleet"
+    st.session_state.page = "fleet"
     st.session_state.device_id = None
     st.rerun()
 

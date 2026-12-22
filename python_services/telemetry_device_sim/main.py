@@ -29,17 +29,14 @@ async def main():
         sys.exit(0)
 
     for sig in (signal.SIGTERM, signal.SIGINT):
-        loop.add_signal_handler(
-            sig, lambda: asyncio.create_task(shutdown())
-        )
+        loop.add_signal_handler(sig, lambda: asyncio.create_task(shutdown()))
 
     logger.info("Starting simulator — fleet size: %d devices", len(FLEET))
 
     # launch one coroutine per device, all run concurrently
-    await asyncio.gather(*[
-        simulate_device(device_id, scenario, producer)
-        for device_id, scenario in FLEET
-    ])
+    await asyncio.gather(
+        *[simulate_device(device_id, scenario, producer) for device_id, scenario in FLEET]
+    )
 
 
 if __name__ == "__main__":

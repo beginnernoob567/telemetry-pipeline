@@ -1,9 +1,9 @@
-#device_utils.py
+# device_utils.py
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from models import TelemetryMessage, EnrichedReading
+from models import EnrichedReading, TelemetryMessage
 
 logger = logging.getLogger(__name__)
 
@@ -33,8 +33,7 @@ def parse_device_id(device_id: str) -> dict:
     parts = device_id.split("_")
     if len(parts) != 4:
         raise ValueError(
-            f"Invalid device_id format: {device_id}. "
-            f"Expected <COUNTRY>_<CITY>_<TYPE>_<UNIT>"
+            f"Invalid device_id format: {device_id}. Expected <COUNTRY>_<CITY>_<TYPE>_<UNIT>"
         )
 
     country, city, device_type, unit_id = parts
@@ -46,10 +45,10 @@ def parse_device_id(device_id: str) -> dict:
         )
 
     return {
-        "country":     country,
-        "city":        city,
+        "country": country,
+        "city": city,
         "device_type": device_type,
-        "unit_id":     unit_id,
+        "unit_id": unit_id,
     }
 
 
@@ -83,15 +82,11 @@ def validate_metrics(device_type: str, metrics: dict) -> list[str]:
 
     unknown = set(metrics.keys()) - expected
     if unknown:
-        warnings.append(
-            f"Unexpected metrics for {device_type}: {unknown}"
-        )
+        warnings.append(f"Unexpected metrics for {device_type}: {unknown}")
 
     missing = expected - set(metrics.keys())
     if missing:
-        warnings.append(
-            f"Missing expected metrics for {device_type}: {missing}"
-        )
+        warnings.append(f"Missing expected metrics for {device_type}: {missing}")
 
     return warnings
 
@@ -125,4 +120,4 @@ def is_suspect_zero(metrics: dict) -> list[str]:
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)

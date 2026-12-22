@@ -1,7 +1,9 @@
 # telemetry_device_sim/producer.py
 import json
 import logging
+
 from aiokafka import AIOKafkaProducer
+
 from config import REDPANDA_BROKERS, TOPICS
 
 logger = logging.getLogger(__name__)
@@ -39,19 +41,17 @@ class TelemetryProducer:
             logger.info("Publishing to %s", topic)
             await self._producer.send_and_wait(
                 topic,
-                key=device_id,       # partition by device_id
+                key=device_id,  # partition by device_id
                 value=payload,
             )
         except Exception as exc:
-            logger.error(
-                "Failed to produce message for %s: %s", device_id, exc
-            )
+            logger.error("Failed to produce message for %s: %s", device_id, exc)
             # route to failures topic so nothing is silently lost
             await self._producer.send_and_wait(
                 TOPICS["failures"],
                 key=device_id,
                 value={
-                    "raw":    payload,
+                    "raw": payload,
                     "reason": str(exc),
                     "source": "simulator",
                 },

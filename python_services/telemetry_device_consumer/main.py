@@ -3,8 +3,8 @@ import asyncio
 import logging
 import signal
 
-from storage import create_pool
 from consumer import TelemetryConsumer, run_watchdog
+from storage import create_pool
 
 logging.basicConfig(
     level=logging.INFO,
@@ -34,9 +34,7 @@ async def main():
         logger.info("Consumer shut down cleanly")
 
     for sig in (signal.SIGTERM, signal.SIGINT):
-        loop.add_signal_handler(
-            sig, lambda: asyncio.create_task(shutdown())
-        )
+        loop.add_signal_handler(sig, lambda: asyncio.create_task(shutdown()))
 
     logger.info("Consumer service started")
 
