@@ -6,13 +6,12 @@ on:
       - 'feature/task_**'
       - 'bug/bugfix_**'
       - 'main'
-  
   pull_request:
-    types: [opened, reopened]
+    branches:
+      - 'main'
 
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
   lint:
