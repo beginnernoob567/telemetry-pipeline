@@ -1,15 +1,15 @@
 # streamlit_dashboard/device_detail.py
-import streamlit as st
+
 import pandas as pd
 import plotly.graph_objects as go
-from datetime import datetime, timezone
+import streamlit as st
 
+from config import SEVERITY_COLOURS, STATUS_COLOURS, STATUS_ICONS
 from queries import (
-    get_device_telemetry,
     get_device_alert_history,
     get_device_status,
+    get_device_telemetry,
 )
-from config import SEVERITY_COLOURS, STATUS_COLOURS, STATUS_ICONS
 
 
 def render(device_id: str, on_back):
@@ -29,25 +29,21 @@ def render(device_id: str, on_back):
     status_row = get_device_status(device_id)
 
     if status_row:
-        status    = status_row["status"]
-        icon      = STATUS_ICONS.get(status, "❓")
-        colour    = STATUS_COLOURS.get(status, "#ffffff")
+        status = status_row["status"]
+        icon = STATUS_ICONS.get(status, "❓")
+        colour = STATUS_COLOURS.get(status, "#ffffff")
         last_seen = status_row["last_seen"]
 
         c1, c2, c3 = st.columns(3)
         with c1:
             st.markdown(
-                f"**Status:** <span style='color:{colour}'>"
-                f"{icon} {status.upper()}</span>",
+                f"**Status:** <span style='color:{colour}'>{icon} {status.upper()}</span>",
                 unsafe_allow_html=True,
             )
         with c2:
             st.markdown(f"**Type:** `{status_row['device_type']}`")
         with c3:
-            st.markdown(
-                f"**Last seen:** "
-                f"`{_fmt_time(last_seen)}`"
-            )
+            st.markdown(f"**Last seen:** `{_fmt_time(last_seen)}`")
     else:
         st.warning(f"No status record found for {device_id}")
 
@@ -81,17 +77,19 @@ def render(device_id: str, on_back):
 
             fig = go.Figure()
 
-            fig.add_trace(go.Scatter(
-                x=df["timestamp"],
-                y=df[metric],
-                mode="lines",
-                name=metric,
-                line=dict(color="#3498db", width=1.5),
-            ))
+            fig.add_trace(
+                go.Scatter(
+                    x=df["timestamp"],
+                    y=df[metric],
+                    mode="lines",
+                    name=metric,
+                    line=dict(color="#3498db", width=1.5),
+                )
+            )
 
             # overlay alert markers if any
             alert_history = get_device_alert_history(device_id, limit=200)
-            alert_df      = pd.DataFrame(alert_history)
+            alert_df = pd.DataFrame(alert_history)
 
             if not alert_df.empty and "metric" in alert_df.columns:
                 metric_alerts = alert_df[alert_df["metric"] == metric]
@@ -106,21 +104,21 @@ def render(device_id: str, on_back):
                     ]
 
                     if not metric_alerts.empty:
-                        colours = metric_alerts["severity"].map(
-                            SEVERITY_COLOURS
-                        ).fillna("#ffffff")
+                        colours = metric_alerts["severity"].map(SEVERITY_COLOURS).fillna("#ffffff")
 
-                        fig.add_trace(go.Scatter(
-                            x=metric_alerts["timestamp"],
-                            y=metric_alerts["value"],
-                            mode="markers",
-                            name="Alert",
-                            marker=dict(
-                                color=colours,
-                                size=10,
-                                symbol="x",
-                            ),
-                        ))
+                        fig.add_trace(
+                            go.Scatter(
+                                x=metric_alerts["timestamp"],
+                                y=metric_alerts["value"],
+                                mode="markers",
+                                name="Alert",
+                                marker=dict(
+                                    color=colours,
+                                    size=10,
+                                    symbol="x",
+                                ),
+                            )
+                        )
 
             fig.update_layout(
                 title=metric,
@@ -149,7 +147,7 @@ def render(device_id: str, on_back):
     else:
         for alert in alert_history:
             severity = alert["severity"]
-            colour   = SEVERITY_COLOURS.get(severity, "#ffffff")
+            colour = SEVERITY_COLOURS.get(severity, "#ffffff")
 
             with st.container(border=True):
                 c1, c2 = st.columns([3, 1])

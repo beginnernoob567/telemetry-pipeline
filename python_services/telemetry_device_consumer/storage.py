@@ -1,13 +1,17 @@
 # telemetry_device_consumer/storage.py
 import logging
-import asyncpg
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from models import EnrichedReading, AlertRecord, FailureRecord
+import asyncpg
+
 from config import (
-    POSTGRES_HOST, POSTGRES_PORT,
-    POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD,
+    POSTGRES_DB,
+    POSTGRES_HOST,
+    POSTGRES_PASSWORD,
+    POSTGRES_PORT,
+    POSTGRES_USER,
 )
+from models import AlertRecord, EnrichedReading, FailureRecord
 
 logger = logging.getLogger(__name__)
 
@@ -25,12 +29,15 @@ async def create_pool() -> asyncpg.Pool:
     )
     logger.info(
         "Connected to TimescaleDB at %s:%s/%s",
-        POSTGRES_HOST, POSTGRES_PORT, POSTGRES_DB,
+        POSTGRES_HOST,
+        POSTGRES_PORT,
+        POSTGRES_DB,
     )
     return pool
 
 
 # ── Telemetry ─────────────────────────────────────────────────────────────────
+
 
 async def insert_telemetry(
     pool: asyncpg.Pool,
@@ -38,6 +45,7 @@ async def insert_telemetry(
 ) -> bool:
     """Insert a single enriched reading into the telemetry hypertable."""
     import json
+
     result = None
     async with pool.acquire() as conn:
         result = await conn.execute(
@@ -62,11 +70,12 @@ async def insert_telemetry(
 
 # ── Device status ─────────────────────────────────────────────────────────────
 
+
 async def update_last_seen(
-    pool:        asyncpg.Pool,
-    device_id:   str,
+    pool: asyncpg.Pool,
+    device_id: str,
     device_type: str,
-    now:         datetime | None = None,
+    now: datetime | None = None,
 ) -> None:
     """
     Record that a device is still alive without changing its status.
@@ -79,7 +88,7 @@ async def update_last_seen(
     On first sight of a device, inserts a 'healthy' row so the dashboard
     can display it immediately.
     """
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
 
     async with pool.acquire() as conn:
         await conn.execute(
@@ -99,18 +108,18 @@ async def update_last_seen(
 
 
 async def upsert_device_status(
-    pool:        asyncpg.Pool,
-    device_id:   str,
+    pool: asyncpg.Pool,
+    device_id: str,
     device_type: str,
-    status:      str,            # healthy / unhealthy / disconnected
-    now:         datetime | None = None,
+    status: str,  # healthy / unhealthy / disconnected
+    now: datetime | None = None,
 ) -> None:
     """
     Insert or update the device_status row for this device.
     `since` is only updated when the status actually changes.
     `last_seen` is always updated on every healthy reading.
     """
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
 
     async with pool.acquire() as conn:
         await conn.execute(
@@ -137,7 +146,7 @@ async def upsert_device_status(
 
 
 async def mark_devices_disconnected(
-    pool:                   asyncpg.Pool,
+    pool: asyncpg.Pool,
     disconnection_threshold_s: int,
 ) -> list[str]:
     """
@@ -166,8 +175,9 @@ async def mark_devices_disconnected(
 
 # ── Alerts ────────────────────────────────────────────────────────────────────
 
+
 async def upsert_current_alert(
-    pool:  asyncpg.Pool,
+    pool: asyncpg.Pool,
     alert: AlertRecord,
 ) -> None:
     """
@@ -199,7 +209,7 @@ async def upsert_current_alert(
 
 
 async def insert_alert_history(
-    pool:  asyncpg.Pool,
+    pool: asyncpg.Pool,
     alert: AlertRecord,
 ) -> None:
     """Append to the alert_history audit log — never updated."""
@@ -223,10 +233,10 @@ async def insert_alert_history(
 
 
 async def get_recent_alert(
-    pool:      asyncpg.Pool,
+    pool: asyncpg.Pool,
     device_id: str,
-    metric:    str,
-    within_s:  int,
+    metric: str,
+    within_s: int,
 ) -> bool:
     """
     Returns True if an alert for this device+metric pair
@@ -252,8 +262,9 @@ async def get_recent_alert(
 
 # ── Failures ──────────────────────────────────────────────────────────────────
 
+
 async def insert_failure(
-    pool:    asyncpg.Pool,
+    pool: asyncpg.Pool,
     failure: FailureRecord,
 ) -> None:
     """Write an unprocessable message to the failures table."""
@@ -269,6 +280,7 @@ async def insert_failure(
 
 
 # ── Dashboard queries ─────────────────────────────────────────────────────────
+
 
 async def get_fleet_status(pool: asyncpg.Pool) -> list[dict]:
     """All devices and their current status — for fleet overview panel."""
@@ -308,9 +320,9 @@ async def get_current_alerts(pool: asyncpg.Pool) -> list[dict]:
 
 
 async def get_device_history(
-    pool:      asyncpg.Pool,
+    pool: asyncpg.Pool,
     device_id: str,
-    minutes:   int = 30,
+    minutes: int = 30,
 ) -> list[dict]:
     """Recent telemetry for a single device — for per-device charts."""
     async with pool.acquire() as conn:
@@ -330,9 +342,9 @@ async def get_device_history(
 
 
 async def get_alert_history(
-    pool:      asyncpg.Pool,
+    pool: asyncpg.Pool,
     device_id: str | None = None,
-    limit:     int        = 50,
+    limit: int = 50,
 ) -> list[dict]:
     """Recent alert history, optionally filtered by device."""
     async with pool.acquire() as conn:
@@ -347,7 +359,8 @@ async def get_alert_history(
                 ORDER BY timestamp DESC
                 LIMIT $2
                 """,
-                device_id, limit,
+                device_id,
+                limit,
             )
         else:
             rows = await conn.fetch(

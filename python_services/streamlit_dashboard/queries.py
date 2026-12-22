@@ -1,11 +1,16 @@
 # streamlit_dashboard/queries.py
 import json
 import logging
+
 import psycopg2
 import psycopg2.extras
+
 from config import (
-    POSTGRES_HOST, POSTGRES_PORT,
-    POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD,
+    POSTGRES_DB,
+    POSTGRES_HOST,
+    POSTGRES_PASSWORD,
+    POSTGRES_PORT,
+    POSTGRES_USER,
 )
 
 logger = logging.getLogger(__name__)
@@ -25,9 +30,7 @@ def fetch(query: str, params: tuple = ()) -> list[dict]:
     """Execute a read-only query and return rows as dicts."""
     try:
         with get_connection() as conn:
-            with conn.cursor(
-                cursor_factory=psycopg2.extras.RealDictCursor
-            ) as cur:
+            with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 cur.execute(query, params)
                 return [dict(r) for r in cur.fetchall()]
     except Exception as exc:
@@ -36,6 +39,7 @@ def fetch(query: str, params: tuple = ()) -> list[dict]:
 
 
 # ── Fleet overview ────────────────────────────────────────────────────────────
+
 
 def get_fleet_status() -> list[dict]:
     return fetch(
@@ -74,6 +78,7 @@ def get_fleet_summary() -> dict:
 
 
 # ── Active alerts ─────────────────────────────────────────────────────────────
+
 
 def get_current_alerts() -> list[dict]:
     return fetch(
@@ -116,9 +121,10 @@ def get_alert_counts() -> dict:
 
 # ── Per-device ────────────────────────────────────────────────────────────────
 
+
 def get_device_telemetry(
     device_id: str,
-    minutes:   int = 30,
+    minutes: int = 30,
 ) -> list[dict]:
     """
     Returns recent telemetry for one device.
@@ -141,16 +147,18 @@ def get_device_telemetry(
         metrics = row["metrics"]
         if isinstance(metrics, str):
             metrics = json.loads(metrics)
-        expanded.append({
-            "timestamp": row["timestamp"],
-            **metrics,
-        })
+        expanded.append(
+            {
+                "timestamp": row["timestamp"],
+                **metrics,
+            }
+        )
     return expanded
 
 
 def get_device_alert_history(
     device_id: str,
-    limit:     int = 50,
+    limit: int = 50,
 ) -> list[dict]:
     return fetch(
         """
@@ -184,6 +192,7 @@ def get_device_status(device_id: str) -> dict | None:
 
 # ── Failures ──────────────────────────────────────────────────────────────────
 
+
 def get_recent_failures(limit: int = 20, offset: int = 0) -> list[dict]:
     return fetch(
         """
@@ -197,7 +206,5 @@ def get_recent_failures(limit: int = 20, offset: int = 0) -> list[dict]:
 
 
 def get_failure_count() -> int:
-    rows = fetch(
-        "SELECT COUNT(*) as count FROM failures WHERE resolved = FALSE"
-    )
+    rows = fetch("SELECT COUNT(*) as count FROM failures WHERE resolved = FALSE")
     return rows[0]["count"] if rows else 0

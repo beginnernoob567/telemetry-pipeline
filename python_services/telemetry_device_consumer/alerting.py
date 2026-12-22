@@ -1,27 +1,26 @@
 # telemetry_device_consumer/alerting.py
 import logging
-from datetime import datetime, timezone
 
 import asyncpg
 
 from analyser import AnomalyResult
+from config import ALERT_COOLDOWN_S
 from models import AlertRecord
 from storage import (
-    upsert_current_alert,
-    insert_alert_history,
     get_recent_alert,
+    insert_alert_history,
+    upsert_current_alert,
     upsert_device_status,
 )
-from config import ALERT_COOLDOWN_S
 
 logger = logging.getLogger(__name__)
 
 
 async def handle_anomalies(
-    pool:        asyncpg.Pool,
-    device_id:   str,
+    pool: asyncpg.Pool,
+    device_id: str,
     device_type: str,
-    anomalies:   list[AnomalyResult],
+    anomalies: list[AnomalyResult],
 ) -> int:
     """
     Processes a list of AnomalyResult objects from the analyser.
@@ -51,7 +50,8 @@ async def handle_anomalies(
         if already_alerted:
             logger.debug(
                 "[%s] Cooldown active for metric=%s — suppressing alert",
-                device_id, anomaly.metric,
+                device_id,
+                anomaly.metric,
             )
             continue
 
@@ -95,9 +95,9 @@ async def handle_anomalies(
 
 
 async def resolve_alert(
-    pool:      asyncpg.Pool,
+    pool: asyncpg.Pool,
     device_id: str,
-    metric:    str,
+    metric: str,
 ) -> None:
     """
     Remove a metric from current_alerts when readings
@@ -110,7 +110,8 @@ async def resolve_alert(
             DELETE FROM current_alerts
             WHERE device_id = $1 AND metric = $2
             """,
-            device_id, metric,
+            device_id,
+            metric,
         )
 
         # check if any alerts remain for this device
@@ -129,6 +130,4 @@ async def resolve_alert(
             device_type=device_id.split("_")[2],
             status="healthy",
         )
-        logger.info(
-            "[%s] All alerts resolved — device marked healthy", device_id
-        )
+        logger.info("[%s] All alerts resolved — device marked healthy", device_id)
