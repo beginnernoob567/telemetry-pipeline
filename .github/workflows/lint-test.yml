@@ -1,14 +1,7 @@
 name: lint-and-test
 run-name: "PR #${{ github.event.pull_request.number }}: ${{ github.event.pull_request.title }} (@${{ github.actor }})"
 on:
-  push:
-    branches:
-      - 'feature/task_**'
-      - 'bug/bugfix_**'
-      - 'main'
-  pull_request:
-    branches:
-      - 'main'
+  workflow_call:
 
 permissions:
   contents: read
