@@ -1,0 +1,29 @@
+name: CI Pipeline
+run-name: "PR #${{ github.event.pull_request.number || github.ref_name }}: ${{ github.event.pull_request.title || github.event.head_commit.message }} (@${{ github.actor }})"
+
+on:
+  push:
+    branches:
+      - 'feature/task_**'
+      - 'bug/bugfix_**'
+      - 'main'
+  pull_request:
+    branches:
+      - 'main'
+
+jobs:
+    lint-and-test:
+        uses: ./.github/workflows/lint-test.yml
+    
+    codeql:
+    # Only run CodeQL on main pushes & PRs to main (matching your original CodeQL trigger)
+        if: github.ref == 'refs/heads/main' || github.event_name == 'pull_request'
+        uses: ./.github/workflows/codeql.yml
+        permissions:
+            security-events: write
+            actions: read
+            contents: read
+    # docker:
+    #     uses: ./.github/workflows/docker.yml
+    #     permissions:
+    #         contents: read  
