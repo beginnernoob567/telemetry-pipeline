@@ -4,8 +4,6 @@ run-name: "PR #${{ github.event.pull_request.number || github.ref_name }}: ${{ g
 on:
   push:
     branches:
-      - 'feature/task_**'
-      - 'bug/bugfix_**'
       - 'main'
   pull_request:
     branches:
