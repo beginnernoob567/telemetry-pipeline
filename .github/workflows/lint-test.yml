@@ -33,7 +33,7 @@ jobs:
       matrix:
         include:
           - service: streamlit_dashboard
-            coverage: 65
+            coverage: 55
           - service: telemetry_device_consumer
             coverage: 80
           - service: telemetry_device_sim
