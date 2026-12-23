@@ -82,6 +82,7 @@ services:
 
   # ── Simulator ─────────────────────────────────────────────────────────────
   simulator:
+    image: telemetry-simulator/simulator:v1.0.0
     build:
       context: ./python_services/telemetry_device_sim
       dockerfile: Dockerfile
@@ -98,6 +99,7 @@ services:
 
   # ── Consumer ──────────────────────────────────────────────────────────────
   consumer:
+    image: telemetry-consumer/consumer:v1.0.0
     build:
       context: ./python_services/telemetry_device_consumer
       dockerfile: Dockerfile
@@ -117,6 +119,7 @@ services:
 
   # ── Streamlit Dashboard ────────────────────────────────────────────────────
   dashboard:
+    image: telemetry-dashboard/dashboard:v1.0.0
     build:
       context: ./python_services/streamlit_dashboard
       dockerfile: Dockerfile
