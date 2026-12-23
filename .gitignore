@@ -1,6 +1,8 @@
 # ── Environment ───────────────────────────────────────────────────────────────
 .env
+.env.prod
 !.env.example
+!.env.prod.example
 
 # ── Python ────────────────────────────────────────────────────────────────────
 __pycache__/
@@ -68,3 +70,4 @@ models/
 
 # ─── Local ──────────────
 project-tracker/
+notes/
