@@ -3,6 +3,7 @@ name: telemetry-pipeline
 services:
   # ── Redpanda ───────────────────────────────────────────────────────────────
   redpanda:
+    image: telemetry-redpanda:v26.3.2-patched
     build:
       context: .
       dockerfile_inline: |
@@ -36,6 +37,7 @@ services:
 
   # ── Redpanda Console (web UI) ──────────────────────────────────────────────
   redpanda-console:
+    image: telemetry-redpanda-console:v3.15.0-patched
     build:
       context: .
       dockerfile_inline: |
@@ -56,6 +58,7 @@ services:
 
   # ── TimescaleDB ────────────────────────────────────────────────────────────
   timescaledb:
+    image: telemetry-timescaledb:v2.32.2-pg16-patched
     build:
       context: .
       dockerfile_inline: |
@@ -83,6 +86,7 @@ services:
 
   # ── Topic initialisation (runs once, exits) ────────────────────────────────
   redpanda-init:
+    image: telemetry-redpanda:v26.3.2-patched
     build:
       context: .
       dockerfile_inline: |
