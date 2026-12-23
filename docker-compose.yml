@@ -3,7 +3,13 @@ name: telemetry-pipeline
 services:
   # ── Redpanda ───────────────────────────────────────────────────────────────
   redpanda:
-    image: redpandadata/redpanda:v26.3.2
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM docker.io/redpandadata/redpanda:v26.3.2
+        USER root
+        RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
+        USER redpanda
     container_name: redpanda
     command:
       - redpanda
@@ -30,7 +36,13 @@ services:
 
   # ── Redpanda Console (web UI) ──────────────────────────────────────────────
   redpanda-console:
-    image: redpandadata/console:v3.15.0
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM docker.io/redpandadata/console:v3.15.0
+        USER root
+        RUN apk update && apk upgrade --no-cache
+        USER 1000
     container_name: redpanda-console
     ports:
       - "8080:8080"
@@ -44,7 +56,13 @@ services:
 
   # ── TimescaleDB ────────────────────────────────────────────────────────────
   timescaledb:
-    image: timescale/timescaledb:2.32.3-pg16
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM docker.io/timescale/timescaledb:2.32.3-pg16
+        USER root
+        RUN apk update && apk upgrade --no-cache
+        USER postgres
     container_name: timescaledb
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
@@ -65,7 +83,13 @@ services:
 
   # ── Topic initialisation (runs once, exits) ────────────────────────────────
   redpanda-init:
-    image: redpandadata/redpanda:v26.3.2
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM docker.io/redpandadata/redpanda:v26.3.2
+        USER root
+        RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
+        USER redpanda
     container_name: redpanda-init
     depends_on:
       redpanda:
