@@ -38,23 +38,23 @@ jobs:
             image: 'telemetry-dashboard/dashboard:v1.0.0'
             exit-code: 1
           # Pre-built registry images (pulled directly by Trivy)
-          - image: 'telemetry-redpanda:v26.3.2-patched'
+          - service: redpanda
+            image: 'telemetry-redpanda:v26.3.2-patched'
             exit-code: 0
-          - image: 'telemetry-redpanda-console:v3.15.0-patched'
+          - service: redpanda-console
+            image: 'telemetry-redpanda-console:v3.15.0-patched'
             exit-code: 0
-          - image: 'telemetry-timescaledb:v2.32.2-pg16-patched'
+          - service: timescaledb
+            image: 'telemetry-timescaledb:2.32.3-pg16-patched'
             exit-code: 0
 
     steps:
       - uses: actions/checkout@v4
-        if: matrix.service != ''
 
       - name: Prepare CI environment
-        if: matrix.service != ''
         run: cp .env.example .env
 
       - name: Build ${{ matrix.service }}
-        if: matrix.service != ''
         run: docker compose build ${{ matrix.service }}
 
       - name: Scan ${{ matrix.image }}

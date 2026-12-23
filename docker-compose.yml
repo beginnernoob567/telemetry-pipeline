@@ -58,7 +58,7 @@ services:
 
   # ── TimescaleDB ────────────────────────────────────────────────────────────
   timescaledb:
-    image: telemetry-timescaledb:v2.32.2-pg16-patched
+    image: telemetry-timescaledb:v2.32.3-pg16-patched
     build:
       context: .
       dockerfile_inline: |
