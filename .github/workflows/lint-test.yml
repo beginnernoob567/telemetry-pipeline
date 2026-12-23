@@ -57,5 +57,13 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
       - name: Run tests
-        run: pytest --cov=src --cov-fail-under=${{matrix.coverage}}
+        run: pytest --cov=src --cov-fail-under=${{matrix.coverage}} --cov-report=xml:coverage.xml --junitxml=junit.xml
+      - name: Upload test and coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports-${{ matrix.service }}
+          path: |
+            python_services/${{ matrix.service }}/junit.xml
+            python_services/${{ matrix.service }}/coverage.xml
         
