@@ -31,7 +31,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [streamlit_dashboard, telemetry_device_consumer, telemetry_device_sim]
+        include:
+          - service: streamlit_dashboard
+            coverage: 65
+          - service: telemetry_device_consumer
+            coverage: 80
+          - service: telemetry_device_sim
+            coverage: 85
     defaults:
       run:
         working-directory: ./python_services/${{matrix.service}}
@@ -51,5 +57,5 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
       - name: Run tests
-        run: pytest
+        run: pytest --cov=src --cov-fail-under=${{matrix.coverage}}
         
