@@ -30,14 +30,20 @@ jobs:
           # Custom images (must be built on this runner first)
           - service: simulator
             image: 'telemetry-simulator/simulator:v1.0.0'
+            exit-code: 1
           - service: consumer
             image: 'telemetry-consumer/consumer:v1.0.0'
+            exit-code: 1
           - service: dashboard
             image: 'telemetry-dashboard/dashboard:v1.0.0'
+            exit-code: 1
           # Pre-built registry images (pulled directly by Trivy)
           - image: 'redpandadata/redpanda:v26.3.2'
+            exit-code: 0
           - image: 'redpandadata/console:v3.15.0'
+            exit-code: 0
           - image: 'timescale/timescaledb:2.32.3-pg16'
+            exit-code: 0
 
     steps:
       - uses: actions/checkout@v4
@@ -57,4 +63,12 @@ jobs:
           image-ref: ${{ matrix.image }}
           severity: 'CRITICAL,HIGH'
           ignore-unfixed: true
-          exit-code: '1'
+          exit-code: ${{ matrix.exit-code }}
+
+  trivy-gate:
+    runs-on: ubuntu-latest
+    needs: trivy-scan
+    if: always()
+    steps:
+      - name: Verify scan results
+        run: test "${{ needs.trivy-scan.result }}" = "success"
