@@ -98,10 +98,10 @@ services:
       redpanda:
         condition: service_healthy
     entrypoint: >
-      /bin/sh -c "
-        rpk topic create telemetry.cooling-units --brokers redpanda:9092 || true;
-        rpk topic create telemetry.pump-motors   --brokers redpanda:9092 || true;
-        rpk topic create telemetry.failures      --brokers redpanda:9092 || true;
+      /bin/sh -ec "
+        rpk topic create telemetry.cooling-units --brokers redpanda:9092 --if-not-exists
+        rpk topic create telemetry.pump-motors   --brokers redpanda:9092 --if-not-exists
+        rpk topic create telemetry.failures      --brokers redpanda:9092 --if-not-exists
         echo 'Topics initialization complete'
       "
     networks:
