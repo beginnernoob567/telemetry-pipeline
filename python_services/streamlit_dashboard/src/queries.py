@@ -4,7 +4,6 @@ import logging
 
 import psycopg2
 import psycopg2.extras
-
 from config import (
     POSTGRES_DB,
     POSTGRES_HOST,

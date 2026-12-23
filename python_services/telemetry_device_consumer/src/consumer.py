@@ -9,7 +9,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "common"))
 
 import asyncpg
 from aiokafka import AIOKafkaConsumer
-
 from alerting import handle_anomalies, resolve_alert
 from analyser import Analyser
 from config import (

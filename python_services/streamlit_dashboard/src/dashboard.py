@@ -2,7 +2,6 @@
 from datetime import UTC, datetime
 
 import streamlit as st
-
 from config import SEVERITY_COLOURS, STATUS_COLOURS, STATUS_ICONS
 from queries import (
     get_alert_counts,

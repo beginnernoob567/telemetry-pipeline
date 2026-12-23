@@ -6,9 +6,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 import numpy as np
-from sklearn.ensemble import IsolationForest
-
 from config import ISOLATION_FOREST_MIN_READINGS, ISOLATION_FOREST_RETRAIN_EVERY
+from sklearn.ensemble import IsolationForest
 
 logger = logging.getLogger(__name__)
 

@@ -1,10 +1,9 @@
 # streamlit_dashboard/main.py
 import streamlit as st
-from streamlit_autorefresh import st_autorefresh
-
 from config import DASHBOARD_REFRESH_SECONDS
 from dashboard import render as render_dashboard
 from device_detail import render as render_device_detail
+from streamlit_autorefresh import st_autorefresh
 
 st.set_page_config(
     page_title="Telemetry Pipeline",

@@ -12,9 +12,11 @@ def timestamp():
 
 @pytest.fixture
 def payload(timestamp):
-    return dict(device_id='IN_BLR_CHIL_01', timestamp=timestamp.isoformat(),
-                metrics={'coolant_pressure_psi': 120, 'flow_rate_l_min': 45,
-                         'ambient_temp_c': 20})
+    return dict(
+        device_id="IN_BLR_CHIL_01",
+        timestamp=timestamp.isoformat(),
+        metrics={"coolant_pressure_psi": 120, "flow_rate_l_min": 45, "ambient_temp_c": 20},
+    )
 
 
 @pytest.fixture

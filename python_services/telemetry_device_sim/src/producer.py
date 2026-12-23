@@ -3,7 +3,6 @@ import json
 import logging
 
 from aiokafka import AIOKafkaProducer
-
 from config import REDPANDA_BROKERS, TOPICS
 
 logger = logging.getLogger(__name__)
