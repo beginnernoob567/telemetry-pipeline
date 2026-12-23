@@ -58,14 +58,13 @@ services:
 
   # ── TimescaleDB ────────────────────────────────────────────────────────────
   timescaledb:
-    image: telemetry-timescaledb:v2.32.3-pg16-patched
+    image: telemetry-timescaledb:2.32.3-pg16-patched
     build:
       context: .
       dockerfile_inline: |
         FROM docker.io/timescale/timescaledb:2.32.3-pg16
         USER root
         RUN apk update && apk upgrade --no-cache
-        USER postgres
     container_name: timescaledb
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
