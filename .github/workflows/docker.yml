@@ -19,6 +19,10 @@ jobs:
 
       - name: Validate Docker builds
         run: docker compose build
+      - name: Validate production Docker Compose
+        run: |
+          cp .env.prod.example .env.prod
+          docker compose --env-file .env.prod -f compose.prod.yml config --quiet
 
   trivy-scan:
     runs-on: ubuntu-latest

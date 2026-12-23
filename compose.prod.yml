@@ -1,0 +1,142 @@
+name: telemetry-pipeline-prod
+
+volumes:
+  timescaledb-data:
+  redpanda-data:
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # ── Redpanda ───────────────────────────────────────────────────────────────
+  redpanda:
+    image: ${REDPANDA_IMAGE:-telemetry-redpanda:v26.3.2-patched}
+    logging: *default-logging
+    command:
+      - redpanda
+      - start
+      - --smp 1
+      - --memory 512M
+      - --overprovisioned
+      - --node-id 0
+      - --kafka-addr PLAINTEXT://0.0.0.0:9092
+      - --advertise-kafka-addr PLAINTEXT://redpanda:9092
+      - --pandaproxy-addr 0.0.0.0:8082
+      - --schema-registry-addr 0.0.0.0:8081
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "info"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - redpanda-data:/var/lib/redpanda/data
+    restart: unless-stopped
+    networks:
+      - telemetry-net
+
+  # ── Redpanda Console (web UI) ──────────────────────────────────────────────
+  redpanda-console:
+    image: ${REDPANDA_CONSOLE_IMAGE:-telemetry-redpanda-console:v3.15.0-patched}
+    logging: *default-logging
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      KAFKA_BROKERS: redpanda:9092
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - telemetry-net
+
+  # ── TimescaleDB ────────────────────────────────────────────────────────────
+  timescaledb:
+    image: ${TIMESCALEDB_IMAGE:-telemetry-timescaledb:2.32.3-pg16-patched}
+    logging: *default-logging
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - timescaledb-data:/var/lib/postgresql/data
+      - ./docker/timescaledb-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - telemetry-net
+
+  # ── Topic initialisation (runs once, exits) ────────────────────────────────
+  redpanda-init:
+    image: ${REDPANDA_IMAGE:-telemetry-redpanda:v26.3.2-patched}
+    logging: *default-logging
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -ec "
+        rpk topic create telemetry.cooling-units --brokers redpanda:9092 --if-not-exists
+        rpk topic create telemetry.pump-motors   --brokers redpanda:9092 --if-not-exists
+        rpk topic create telemetry.failures      --brokers redpanda:9092 --if-not-exists
+        echo 'Topics initialization complete'
+      "
+    restart: "no"
+    networks:
+      - telemetry-net
+
+  # ── Simulator ─────────────────────────────────────────────────────────────
+  simulator:
+    image: ${SIMULATOR_IMAGE:-telemetry-simulator/simulator:v1.0.0}
+    logging: *default-logging
+    env_file: .env.prod
+    environment:
+      REDPANDA_BROKERS: redpanda:9092
+    depends_on:
+      redpanda-init:
+        condition: service_completed_successfully
+    networks:
+      - telemetry-net
+    restart: unless-stopped
+
+  # ── Consumer ──────────────────────────────────────────────────────────────
+  consumer:
+    image: ${CONSUMER_IMAGE:-telemetry-consumer/consumer:v1.0.0}
+    logging: *default-logging
+    env_file: .env.prod
+    environment:
+      REDPANDA_BROKERS: redpanda:9092
+      POSTGRES_HOST: timescaledb
+    depends_on:
+      redpanda-init:
+        condition: service_completed_successfully
+      timescaledb:
+        condition: service_healthy
+    networks:
+      - telemetry-net
+    restart: unless-stopped
+
+  # ── Streamlit Dashboard ────────────────────────────────────────────────────
+  dashboard:
+    image: ${DASHBOARD_IMAGE:-telemetry-dashboard/dashboard:v1.0.0}
+    logging: *default-logging
+    env_file: .env.prod
+    environment:
+      POSTGRES_HOST: timescaledb
+    ports:
+      - "8501:8501"
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+    networks:
+      - telemetry-net
+    restart: unless-stopped
+
+networks:
+  telemetry-net:
+    driver: bridge
