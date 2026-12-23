@@ -2,7 +2,6 @@
 import logging
 
 import asyncpg
-
 from analyser import AnomalyResult
 from config import ALERT_COOLDOWN_S
 from models import AlertRecord

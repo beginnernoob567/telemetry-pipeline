@@ -1,0 +1,43 @@
+import asyncio
+import json
+
+import pytest
+import storage
+from validator import validate
+
+
+@pytest.mark.parametrize("status,inserted", [("INSERT 0 1", True), ("INSERT 0 0", False)])
+def test_insert_telemetry(db, raw, status, inserted):
+    pool, conn = db
+    conn.execute.return_value = status
+    reading = validate(raw).reading
+    assert asyncio.run(storage.insert_telemetry(pool, reading)) is inserted
+    args = conn.execute.call_args.args
+    assert args[1:7] == (
+        reading.timestamp,
+        reading.device_id,
+        reading.country,
+        reading.city,
+        reading.device_type,
+        reading.unit_id,
+    )
+    assert json.loads(args[7]) == reading.metrics
+    assert args[8] == reading.scenario
+
+
+@pytest.mark.parametrize("row,expected", [(None, False), ({"exists": 1}, True)])
+def test_recent_alert(db, row, expected):
+    pool, conn = db
+    conn.fetchrow.return_value = row
+    assert (
+        asyncio.run(storage.get_recent_alert(pool, "IN_BLR_CHIL_01", "ambient_temp_c", 300))
+        is expected
+    )
+    assert conn.fetchrow.call_args.args[1:] == ("IN_BLR_CHIL_01", "ambient_temp_c", "300")
+
+
+def test_disconnected_devices(db):
+    pool, conn = db
+    conn.fetch.return_value = [{"device_id": "IN_BLR_CHIL_01"}]
+    assert asyncio.run(storage.mark_devices_disconnected(pool, 30)) == ["IN_BLR_CHIL_01"]
+    assert conn.fetch.call_args.args[1:] == ("30",)

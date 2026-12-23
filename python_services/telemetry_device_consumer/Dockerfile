@@ -3,5 +3,5 @@ WORKDIR /consumer
 COPY requirements.txt .
 RUN python -m pip install --no-cache-dir --upgrade setuptools
 RUN pip install --no-cache-dir --default-timeout=100 -r requirements.txt
-COPY . .
+COPY src/ .
 CMD ["python", "main.py"]

@@ -3,7 +3,6 @@ import logging
 from datetime import UTC, datetime
 
 import asyncpg
-
 from config import (
     POSTGRES_DB,
     POSTGRES_HOST,

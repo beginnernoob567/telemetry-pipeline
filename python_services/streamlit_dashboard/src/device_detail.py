@@ -3,7 +3,6 @@
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
-
 from config import SEVERITY_COLOURS, STATUS_COLOURS, STATUS_ICONS
 from queries import (
     get_device_alert_history,
