@@ -41,7 +41,10 @@ jobs:
           - service: dashboard
             image: 'telemetry-dashboard/dashboard:v1.0.0'
             exit-code: 1
-          # Pre-built registry images (pulled directly by Trivy)
+          - service: db-migrate
+            image: 'telemetry-db-migrate:v1.0.0'
+            exit-code: 1
+          # registry images (pulled directly by Trivy)
           - service: redpanda
             image: 'telemetry-redpanda:v26.3.2-patched'
             exit-code: 0

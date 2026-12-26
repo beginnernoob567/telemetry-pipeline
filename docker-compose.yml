@@ -56,6 +56,25 @@ services:
     networks:
       - telemetry-net
 
+  # ── Database Migrations ────────────────────────────────────────────────────
+  db-migrate:
+    image: telemetry-db-migrate:v1.0.0
+    build:
+      context: ./database
+      dockerfile: Dockerfile
+    environment:
+      POSTGRES_HOST: timescaledb
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+    networks:
+      - telemetry-net
+    restart: "no"
+
   # ── TimescaleDB ────────────────────────────────────────────────────────────
   timescaledb:
     image: telemetry-timescaledb:2.32.3-pg16-patched
@@ -71,10 +90,9 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${TIMESCALEDB_HOST_PORT:-5433}:5432"
     volumes:
       - timescaledb-data:/var/lib/postgresql/data
-      - ./docker/timescaledb-init:/docker-entrypoint-initdb.d
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 10s
@@ -140,6 +158,8 @@ services:
         condition: service_completed_successfully
       timescaledb:
         condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
     networks:
       - telemetry-net
     restart: on-failure
@@ -159,6 +179,8 @@ services:
     depends_on:
       timescaledb:
         condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
     networks:
       - telemetry-net
     restart: on-failure
