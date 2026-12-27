@@ -23,6 +23,20 @@ jobs:
         run: |
           cp .env.prod.example .env.prod
           docker compose --env-file .env.prod -f compose.prod.yml config --quiet
+
+
+  migration-integration:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare CI environment
+        run: cp .env.example .env
+
+      - name: Build database and migration images
+        run: docker compose build timescaledb db-migrate
+
       - name: Start migration test database
         run: docker compose up -d --wait timescaledb
 
@@ -32,17 +46,35 @@ jobs:
       - name: Verify database revision
         run: docker compose run --rm db-migrate alembic current --check-heads
 
+      - name: Verify database schema
+        run: |
+          docker compose exec -T timescaledb \
+            sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
+            < database/tests/verify_schema.sql
+
       - name: Verify repeat migration execution
         run: docker compose run --rm db-migrate alembic upgrade head
 
       - name: Test database downgrade
         run: docker compose run --rm db-migrate alembic downgrade base
 
+      - name: Verify database downgrade
+        run: |
+          docker compose exec -T timescaledb \
+            sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
+            < database/tests/verify_downgrade.sql
+
       - name: Test database re-upgrade
         run: docker compose run --rm db-migrate alembic upgrade head
 
       - name: Verify final database revision
         run: docker compose run --rm db-migrate alembic current --check-heads
+
+      - name: Verify restored database schema
+        run: |
+          docker compose exec -T timescaledb \
+            sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
+            < database/tests/verify_schema.sql
 
       - name: Collect migration logs on failure
         if: failure()
@@ -54,7 +86,7 @@ jobs:
 
   trivy-scan:
     runs-on: ubuntu-latest
-    needs: docker-build # Runs only after Compose validation & builds pass
+    needs: docker-build
     strategy:
       fail-fast: false
       matrix:
@@ -72,7 +104,7 @@ jobs:
           - service: db-migrate
             image: 'telemetry-db-migrate:v1.0.0'
             exit-code: 1
-          # registry images (pulled directly by Trivy)
+          # Patched third-party infrastructure images (built locally)
           - service: redpanda
             image: 'telemetry-redpanda:v26.3.2-patched'
             exit-code: 0
