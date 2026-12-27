@@ -23,6 +23,34 @@ jobs:
         run: |
           cp .env.prod.example .env.prod
           docker compose --env-file .env.prod -f compose.prod.yml config --quiet
+      - name: Start migration test database
+        run: docker compose up -d --wait timescaledb
+
+      - name: Apply database migrations
+        run: docker compose run --rm db-migrate alembic upgrade head
+
+      - name: Verify database revision
+        run: docker compose run --rm db-migrate alembic current --check-heads
+
+      - name: Verify repeat migration execution
+        run: docker compose run --rm db-migrate alembic upgrade head
+
+      - name: Test database downgrade
+        run: docker compose run --rm db-migrate alembic downgrade base
+
+      - name: Test database re-upgrade
+        run: docker compose run --rm db-migrate alembic upgrade head
+
+      - name: Verify final database revision
+        run: docker compose run --rm db-migrate alembic current --check-heads
+
+      - name: Collect migration logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Clean up migration test environment
+        if: always()
+        run: docker compose down -v
 
   trivy-scan:
     runs-on: ubuntu-latest
