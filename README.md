@@ -26,102 +26,244 @@ To solve this problem, the system must implement three core capabilities:
 - **Sensor vs. Equipment Failure:** Distinguishing between a faulty sensor reporting `0` or missing data, versus an actual hardware failure.
 - **Data Ingestion Integrity:** Handling out-of-order or duplicate timestamps gracefully without corrupting the historical timeline.
 
-## How to run
+## How to Run
 
 **Prerequisites:** Docker and Docker Compose.
 
 ```bash
-git clone <repo-url>
+git clone https://github.com/beginnernoob567/telemetry-pipeline.git
 cd telemetry-pipeline
+
 cp .env.example .env
-docker compose build --no-cache
-docker compose up
+
+docker compose build
+docker compose up -d --wait
 ```
 
-To run docker in detached mode
+Inspect container status:
 
 ```bash
-docker compose up -d
+docker compose ps -a
 ```
 
-> **Note:** `init.sql` only runs on first initialization of an empty database volume. If you've run this stack before and have an existing `timescaledb` volume, run `docker compose down -v` first so the current schema (including the dedup constraint) applies cleanly.
+The `db-migrate` and `redpanda-init` services are one-shot initialization containers. Successful execution is indicated by exit code 0.
 
-| Service             | URL                   |
-| ------------------- | --------------------- |
+### Service Access
+
+| Service | Address |
+|---|---|
 | Streamlit dashboard | http://localhost:8501 |
-| Redpanda console    | http://localhost:8080 |
-| TimescaleDB         | localhost:5432        |
+| Redpanda console | http://localhost:8080 |
+| TimescaleDB | localhost:5433 |
 
-To stop:
+### Stop the Stack
 
 ```bash
 docker compose down
 ```
 
-To stop and wipe all data:
+The TimescaleDB named volume is preserved.
+Production Compose also uses a persistent Redpanda volume.
+
+### Reset the Development Environment
 
 ```bash
 docker compose down -v
 ```
 
----
+**Warning:** This operation permanently removes associated volumes and stored data. Use it only when intentionally resetting a disposable development environment.
 
-## Environment variables
-
-Copy `.env.example` to `.env` before running. All variables have sensible defaults for local development.
-
-```
-REDPANDA_BROKERS=redpanda:9092
-POSTGRES_HOST=timescaledb
-POSTGRES_PORT=5432
-POSTGRES_DB=telemetry
-POSTGRES_USER=postgres
-POSTGRES_PASSWORD=postgres
-SIMULATOR_TICK_INTERVAL_MS=1000
-DASHBOARD_REFRESH_SECONDS=10
-```
+Database schema updates do not require volume deletion.
 
 ---
 
-## Database schema
+## System Architecture
 
-Five tables in TimescaleDB:
+```text
+Telemetry Simulator
+        |
+        v
+     Redpanda
+        |
+        v
+Telemetry Consumer
+        |
+        v
+    TimescaleDB
+        |
+        v
+Streamlit Dashboard
+```
 
-- **`telemetry`** — every valid, deduplicated sensor reading. Hypertable partitioned by time, with a `UNIQUE (device_id, timestamp, metrics)` constraint to guard against duplicate ingestion. Metrics stored as JSONB, device ID components extracted as columns for fast fleet-level filtering.
-- **`device_status`** — current health (`healthy` / `unhealthy` / `disconnected`) per device — the materialized "latest state" the Fleet Overview screen reads directly.
-- **`current_alerts`** — the live set of active alerts, one row per `(device_id, metric)` pair, upserted in place and deleted on resolution. This is what keeps the Active Alerts panel from flooding.
-- **`alert_history`** — permanent, append-only audit log of every alert ever fired, including resolved ones. Backs the per-device timeline and the 5-minute alert cooldown check.
-- **`failures`** — raw payloads of unprocessable messages with error reason and a `resolved` flag for operator triage.
+The simulator generates device telemetry and publishes messages to Redpanda.
 
-Full schema with DDL, constraints, and example rows: [`docs/schema.md`](docs/schema.md)
+The consumer validates incoming messages, performs anomaly detection, manages alerts and persists readings to TimescaleDB.
+
+The Streamlit dashboard provides historical telemetry, device health information and actionable alerts.
+
+Database migrations and Redpanda topic initialization are managed through dedicated one-shot containers.
 
 ---
 
-## Project structure
+## Environment Variables
 
+Copy `.env.example` to `.env` before starting the development environment.
+
+Selected configuration variables:
+
+| Variable | Purpose |
+|---|---|
+| `REDPANDA_BROKERS` | Internal broker address |
+| `POSTGRES_HOST` | Internal database hostname |
+| `POSTGRES_PORT` | Internal database port |
+| `POSTGRES_DB` | Database name |
+| `POSTGRES_USER` | Database username |
+| `POSTGRES_PASSWORD` | Database password |
+| `TIMESCALEDB_HOST_PORT` | Published development database port |
+| `BASE_TICK_MS` | Simulator base tick interval |
+
+Refer to `.env.example` and `.env.prod.example` for environment-specific configuration.
+
+Do not commit environment files containing credentials or other sensitive configuration.
+
+---
+
+## Database Schema
+
+Five application tables are maintained in TimescaleDB:
+
+- **`telemetry`** — Valid, deduplicated sensor readings. A time-partitioned hypertable with a uniqueness constraint on `(device_id, timestamp, metrics)`. Metrics are stored as JSONB.
+- **`device_status`** — Current device health state, including healthy, unhealthy and disconnected devices.
+- **`current_alerts`** — Active alerts, with one record per device and metric combination.
+- **`alert_history`** — Historical alert records supporting device timelines and alert cooldown checks.
+- **`failures`** — Unprocessable message payloads, error reasons and resolution status for operator triage.
+
+Database schema changes are managed through Alembic migrations.
+
+Apply pending migrations:
+
+```bash
+docker compose run --rm db-migrate alembic upgrade head
 ```
+
+Verify the database revision:
+
+```bash
+docker compose run --rm db-migrate alembic current --check-heads
+```
+
+See [Database Migration Management](database/README.md) for migration operations, integration testing and rollback procedures.
+
+See [Database Schema](docs/schema.md) for the schema reference.
+
+---
+
+## Data Retention and Storage Management
+
+| Data | Retention |
+|---|---|
+| Telemetry readings | 7 days |
+| Alert history | 30 days |
+| Failed messages | 7 days |
+| Redpanda topic messages | 24 hours |
+| Current device status | No age-based retention |
+| Current alerts | No age-based retention |
+
+Telemetry retention uses native TimescaleDB chunk deletion with a one-day chunk interval.
+
+Historical alerts and failures are cleaned through a scheduled database procedure that executes every 15 minutes and deletes up to 5,000 expired records per table per execution.
+
+The production simulator uses a base tick interval of 1,000 milliseconds, while development uses 200 milliseconds.
+
+Retention policies reduce uncontrolled storage accumulation but do not guarantee a fixed maximum disk usage.
+
+See [ADR-005: Data Retention Strategy](docs/adr/005-data-retention-strategy.md) for architectural decisions and operational trade-offs.
+
+---
+
+## Production Configuration
+
+Production uses a separate Docker Compose configuration and prebuilt container images.
+
+```bash
+cp .env.prod.example .env.prod
+```
+
+Configure production credentials and image references before deployment.
+
+Validate the production configuration:
+
+```bash
+docker compose --env-file .env.prod \
+  -f compose.prod.yml config --quiet
+```
+
+Start the stack after the required images are available:
+
+```bash
+docker compose --env-file .env.prod \
+  -f compose.prod.yml up -d --no-build --wait
+```
+
+Inspect service status:
+
+```bash
+docker compose --env-file .env.prod \
+  -f compose.prod.yml ps -a
+```
+
+The production configuration keeps TimescaleDB and Redpanda on the internal Docker network.
+
+---
+
+## Continuous Integration
+
+GitHub Actions validates repository changes through:
+
+- Ruff linting and formatting checks.
+- Python unit tests and coverage reporting.
+- CodeQL static security analysis.
+- Docker Compose configuration validation.
+- Docker image build validation.
+- Trivy container vulnerability scanning.
+- Database migration integration testing.
+- Retention configuration and functional behavior testing.
+
+Migration integration tests run against an isolated TimescaleDB instance and validate schema creation, repeated migration execution, retention behavior, downgrade and re-upgrade.
+
+---
+
+## Project Structure
+
+```text
 telemetry-pipeline/
+├── .github/
+│   └── workflows/                  # CI workflows
 ├── python_services/
-│   ├── telemetry_device_sim/       # Simulator service
-│   ├── telemetry_device_consumer/  # Consumer, validation, dedup, anomaly detection
-│   │   ├── models.py               # Pydantic models for telemetry reading
-│   │   ├── device_utils.py         # device_id parser, metric constants
-│   │   ├── validator.py            # Message validation pipeline
-│   │   ├── analyser.py             # Three-layer anomaly detection
-│   │   ├── alerting.py             # Alert cooldown, upsert, resolution
-│   │   ├── storage.py              # All DB reads/writes
-│   │   └── consumer.py             # Main consume loop + watchdog
+│   ├── telemetry_device_sim/       # Simulator
+│   ├── telemetry_device_consumer/  # Consumer and anomaly detection
 │   └── streamlit_dashboard/        # Operator dashboard
-├── docker/
-│   └── timescaledb-init/
-│       └── init.sql                # Schema DDL — single source of truth
+├── database/
+│   ├── migrations/                # Alembic migrations
+│   ├── tests/                     # Database integration tests
+│   ├── Dockerfile
+│   └── README.md
+├── docker/                        # Infrastructure image definitions
 ├── docs/
-│   ├── decisions.md                # Why we built it this way
-│   └── schema.md                   # Database schema reference
-│   └── project.md                  # Project reference
-├── docker-compose.yml
-├── .env
-└── .env.example
+│   ├── adr/                       # Architecture decision records
+│   ├── decisions.md
+│   ├── schema.md
+│   └── project.md
+├── docker-compose.yml             # Development configuration
+├── compose.prod.yml               # Production configuration
+├── .env.example
+├── .env.prod.example
+└── README.md
 ```
 
----
+## Architecture Decisions
+
+Architectural decisions and their trade-offs are documented in [`docs/adr/`](docs/adr/).
+
+- [Database Migration Management](docs/adr/004-database-migration-management.md)
+- [Data Retention Strategy](docs/adr/005-data-retention-strategy.md)

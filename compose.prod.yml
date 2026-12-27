@@ -4,6 +4,7 @@ volumes:
   timescaledb-data:
   redpanda-data:
 
+
 x-logging: &default-logging
   driver: json-file
   options:
@@ -27,7 +28,7 @@ services:
       - --pandaproxy-addr 0.0.0.0:8082
       - --schema-registry-addr 0.0.0.0:8081
     healthcheck:
-      test: ["CMD", "rpk", "cluster", "info"]
+      test: [ "CMD", "rpk", "cluster", "info" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -79,7 +80,7 @@ services:
     volumes:
       - timescaledb-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}" ]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -95,12 +96,10 @@ services:
       redpanda:
         condition: service_healthy
     entrypoint: >
-      /bin/sh -ec "
-        rpk topic create telemetry.cooling-units --brokers redpanda:9092 --if-not-exists
-        rpk topic create telemetry.pump-motors   --brokers redpanda:9092 --if-not-exists
-        rpk topic create telemetry.failures      --brokers redpanda:9092 --if-not-exists
-        echo 'Topics initialization complete'
-      "
+      /bin/sh -ec " for topic in telemetry.cooling-units telemetry.pump-motors telemetry.failures; do
+          rpk topic create "$$topic" --brokers redpanda:9092 --if-not-exists || exit 1
+          rpk topic alter-config "$$topic" --brokers redpanda:9092 --set retention.ms=86400000 --set cleanup.policy=delete || exit 1
+      done"
     restart: "no"
     networks:
       - telemetry-net

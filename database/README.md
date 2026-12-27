@@ -18,10 +18,14 @@ database/
 │   ├── env.py
 │   ├── script.py.mako
 │   └── versions/
-│       └── 0001_initial_schema.py
+│       ├── 0001_initial_schema.py
+│       └── 0002_data_retention_policies.py
 ├── tests/
 │   ├── verify_schema.sql
-│   └── verify_downgrade.sql
+│   ├── verify_downgrade.sql
+│   ├── verify_retention.sql
+│   ├── verify_retention_downgrade.sql
+│   └── test_retention_behavior.sql
 └── README.md
 ```
 
@@ -122,7 +126,7 @@ source .venv/bin/activate
 
 pip install -r requirements.txt
 
-alembic revision --rev-id 0002 -m "descriptive migration name"
+alembic revision --rev-id 0003 -m "descriptive migration name"
 ```
 
 Implement the required upgrade and downgrade operations in the
@@ -263,6 +267,100 @@ The schema verification script provides basic object existence
 checks but is not sufficient by itself to establish complete
 schema equivalence.
 
+## Data Retention
+
+Database retention is managed through Alembic revision `0002`.
+
+### Retention Configuration
+
+| Table | Retention Period | Cleanup Mechanism |
+|---|---|---|
+| `telemetry` | 7 days | Native TimescaleDB retention |
+| `alert_history` | 30 days | Batched row deletion |
+| `failures` | 7 days | Batched row deletion |
+| `device_status` | No age-based retention | Current operational state |
+| `current_alerts` | No age-based retention | Current alert state |
+
+The telemetry hypertable uses a one-day chunk interval.
+
+The native retention policy executes daily and removes entire expired chunks rather than individual rows.
+
+The `public.cleanup_historical_data` procedure executes every 15 minutes through a TimescaleDB background job.
+
+Each execution deletes up to 5,000 expired records per historical table, processing the oldest eligible records first.
+
+The nominal maximum deletion capacity is 480,000 records per table per day.
+
+Expired failure records are removed regardless of their resolution status.
+
+### Inspect Retention Jobs
+
+Connect to the database:
+
+```bash
+docker compose exec timescaledb \
+  sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+Inspect configured retention jobs:
+
+```sql
+SELECT
+    job_id,
+    proc_name,
+    schedule_interval,
+    scheduled,
+    config
+FROM timescaledb_information.jobs
+WHERE proc_name IN (
+    'cleanup_historical_data',
+    'policy_retention'
+);
+```
+
+Inspect job execution statistics:
+
+```sql
+SELECT
+    job_id,
+    last_run_status,
+    last_successful_finish,
+    total_runs,
+    total_successes,
+    total_failures,
+    next_start
+FROM timescaledb_information.job_stats
+WHERE job_id IN (
+    SELECT job_id
+    FROM timescaledb_information.jobs
+    WHERE proc_name IN (
+        'cleanup_historical_data',
+        'policy_retention'
+    )
+);
+```
+
+Inspect the telemetry chunk interval:
+
+```sql
+SELECT hypertable_name, time_interval
+FROM timescaledb_information.dimensions
+WHERE hypertable_name = 'telemetry';
+```
+
+Job identifiers are assigned dynamically by TimescaleDB and must not be hardcoded.
+
+### Retention Limitations
+
+- Retention policies do not enforce a strict disk-space limit.
+- Chunk-based deletion may retain records beyond the configured retention period.
+- Existing chunks are not resized when the chunk interval changes.
+- Historical cleanup backlog may grow if ingestion exceeds deletion capacity.
+- Downgrading revision `0002` removes retention configuration but does not recover deleted records.
+
+See [ADR-005: Data Retention Strategy](../docs/adr/005-data-retention-strategy.md) for architectural decisions and trade-offs.
+
+
 ## Integration Testing
 
 Migration integration tests execute against a real, isolated
@@ -279,13 +377,22 @@ The tests validate:
 - Downgrade to base.
 - Application schema removal.
 - Successful re-upgrade and schema restoration.
+- Native telemetry retention configuration.
+- Historical cleanup procedure and scheduling.
+- Retention index creation.
+- Expired-record deletion and recent-record preservation.
+- Maximum cleanup batch-size enforcement.
+- Retention downgrade from revision 0002 to 0001.
+- Baseline schema preservation after retention downgrade.
+- Retention configuration restoration after re-upgrade.
 
 ### Local Integration Testing
 
-Stop any existing stack that could conflict with the test
-environment through fixed container names or published ports.
+**Warning:** These tests perform destructive database operations. Run them only against an isolated, disposable test database.
 
-Use a dedicated Docker Compose project for testing:
+Stop any existing stack that could conflict with the test environment through fixed container names or published ports.
+
+Build and start the disposable test environment:
 
 ```bash
 docker compose -p migration-test build timescaledb db-migrate
@@ -316,6 +423,24 @@ docker compose -p migration-test exec -T timescaledb \
   < database/tests/verify_schema.sql
 ```
 
+Verify retention configuration:
+
+```bash
+docker compose -p migration-test exec -T timescaledb \
+  sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+  -v ON_ERROR_STOP=1' \
+  < database/tests/verify_retention.sql
+```
+
+Test retention behavior:
+
+```bash
+docker compose -p migration-test exec -T timescaledb \
+  sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+  -v ON_ERROR_STOP=1' \
+  < database/tests/test_retention_behavior.sql
+```
+
 Verify repeat migration execution:
 
 ```bash
@@ -323,7 +448,32 @@ docker compose -p migration-test run --rm \
   db-migrate alembic upgrade head
 ```
 
-Downgrade the disposable database:
+Downgrade the retention migration:
+
+```bash
+docker compose -p migration-test run --rm \
+  db-migrate alembic downgrade 0001
+```
+
+Verify retention configuration removal:
+
+```bash
+docker compose -p migration-test exec -T timescaledb \
+  sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+  -v ON_ERROR_STOP=1' \
+  < database/tests/verify_retention_downgrade.sql
+```
+
+Verify baseline schema preservation:
+
+```bash
+docker compose -p migration-test exec -T timescaledb \
+  sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+  -v ON_ERROR_STOP=1' \
+  < database/tests/verify_schema.sql
+```
+
+Downgrade the disposable database to base:
 
 ```bash
 docker compose -p migration-test run --rm \
@@ -346,16 +496,25 @@ docker compose -p migration-test run --rm \
   db-migrate alembic upgrade head
 ```
 
-Verify the restored database revision and schema:
+Verify the restored database revision:
 
 ```bash
 docker compose -p migration-test run --rm \
   db-migrate alembic current --check-heads
+```
 
+Verify the restored schema and retention configuration:
+
+```bash
 docker compose -p migration-test exec -T timescaledb \
   sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
   -v ON_ERROR_STOP=1' \
   < database/tests/verify_schema.sql
+
+docker compose -p migration-test exec -T timescaledb \
+  sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+  -v ON_ERROR_STOP=1' \
+  < database/tests/verify_retention.sql
 ```
 
 Remove the disposable test environment:
@@ -364,8 +523,8 @@ Remove the disposable test environment:
 docker compose -p migration-test down -v
 ```
 
-The `-v` flag removes associated database volumes. Use it only
-against the disposable test project.
+The `-v` flag removes associated database volumes. Use it only against the disposable test project.
+
 
 ## Continuous Integration
 
@@ -376,12 +535,16 @@ The `migration-integration` job:
 
 1. Builds the TimescaleDB and migration images.
 2. Starts an isolated database instance.
-3. Applies migrations and verifies the database schema.
-4. Verifies repeat migration execution.
-5. Tests downgrade and validates schema removal.
-6. Reapplies migrations and validates schema restoration.
-7. Collects diagnostic logs on failure.
-8. Removes test containers, networks and volumes.
+3. Applies migrations and verifies the database revision and schema.
+4. Verifies retention configuration.
+5. Tests retention behavior and batch-size enforcement.
+6. Verifies repeat migration execution.
+7. Downgrades to revision 0001 and verifies retention removal.
+8. Verifies baseline schema preservation.
+9. Downgrades to base and validates schema removal.
+10. Reapplies migrations and verifies schema and retention restoration.
+11. Collects diagnostic logs on failure.
+12. Removes test containers, networks and volumes.
 
 Migration scripts are also validated through Ruff linting and
 formatting checks.
@@ -522,6 +685,10 @@ or modifying revision tracking.
 - Database credentials are currently shared with the existing
   database configuration.
 - CI runners independently build migration and database images.
+- Retention behavior tests require an isolated, disposable database.
+- Sustained storage growth under production workloads has not yet
+  been measured.
+- Retention configuration does not guarantee a strict storage limit.
 
 ## References
 
@@ -530,3 +697,4 @@ or modifying revision tracking.
 - [TimescaleDB Documentation](https://docs.timescale.com/)
 - [Docker Compose Startup Order](https://docs.docker.com/compose/how-tos/startup-order/)
 - [Pull Request #9](https://github.com/beginnernoob567/telemetry-pipeline/pull/9)
+- [ADR-005: Data Retention Strategy](../docs/adr/005-data-retention-strategy.md)
