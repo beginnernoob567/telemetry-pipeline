@@ -52,8 +52,35 @@ jobs:
             sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
             < database/tests/verify_schema.sql
 
+      - name: Verify retention configuration
+        run: |
+          docker compose exec -T timescaledb \
+            sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
+            < database/tests/verify_retention.sql
+
+      - name: Test retention behavior
+        run: |
+          docker compose exec -T timescaledb \
+            sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
+            < database/tests/test_retention_behavior.sql
+
       - name: Verify repeat migration execution
         run: docker compose run --rm db-migrate alembic upgrade head
+
+      - name: Test retention downgrade
+        run: docker compose run --rm db-migrate alembic downgrade 0001
+
+      - name: Verify retention downgrade
+        run: |
+          docker compose exec -T timescaledb \
+            sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
+            < database/tests/verify_retention_downgrade.sql
+
+      - name: Verify baseline schema after retention downgrade
+        run: |
+          docker compose exec -T timescaledb \
+            sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
+            < database/tests/verify_schema.sql
 
       - name: Test database downgrade
         run: docker compose run --rm db-migrate alembic downgrade base
@@ -75,6 +102,12 @@ jobs:
           docker compose exec -T timescaledb \
             sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
             < database/tests/verify_schema.sql
+
+      - name: Verify restored retention configuration
+        run: |
+          docker compose exec -T timescaledb \
+            sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
+            < database/tests/verify_retention.sql
 
       - name: Collect migration logs on failure
         if: failure()
