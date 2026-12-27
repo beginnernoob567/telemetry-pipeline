@@ -62,7 +62,8 @@ The `db-migrate` and `redpanda-init` services are one-shot initialization contai
 docker compose down
 ```
 
-Database and broker volumes are preserved.
+The TimescaleDB named volume is preserved.
+Production Compose also uses a persistent Redpanda volume.
 
 ### Reset the Development Environment
 
