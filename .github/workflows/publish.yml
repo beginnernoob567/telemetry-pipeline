@@ -1,0 +1,149 @@
+
+name: Publish Container Images
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: simulator
+            image: telemetry-simulator/simulator:v1.0.0
+
+          - service: consumer
+            image: telemetry-consumer/consumer:v1.0.0
+
+          - service: dashboard
+            image: telemetry-dashboard/dashboard:v1.0.0
+
+          - service: db-migrate
+            image: telemetry-db-migrate:v1.0.0
+
+          - service: redpanda
+            image: telemetry-redpanda:v26.3.2-patched
+
+          - service: redpanda-console
+            image: telemetry-redpanda-console:v3.15.0-patched
+
+          - service: timescaledb
+            image: telemetry-timescaledb:2.32.3-pg16-patched
+
+    steps:
+      - name: Download scanned image
+        uses: actions/download-artifact@v4
+        with:
+          name: scanned-image-${{ matrix.service }}
+          path: image-artifacts/
+
+      - name: Restore and verify scanned image
+        shell: bash
+        env:
+          SERVICE: ${{ matrix.service }}
+          IMAGE: ${{ matrix.image }}
+        run: |
+          set -euo pipefail
+
+          ARCHIVE="image-artifacts/${SERVICE}.tar.gz"
+          ID_FILE="image-artifacts/${SERVICE}.image-id"
+
+          test -s "$ARCHIVE"
+          test -s "$ID_FILE"
+
+          EXPECTED_IMAGE_ID=$(cat "$ID_FILE")
+
+          gzip -t "$ARCHIVE"
+
+          docker load --input "$ARCHIVE"
+
+          ACTUAL_IMAGE_ID=$(docker image inspect \
+            --format '{{.Id}}' "$IMAGE")
+
+          if [[ "$ACTUAL_IMAGE_ID" != "$EXPECTED_IMAGE_ID" ]]; then
+            echo "::error::Restored image does not match scanned image"
+            exit 1
+          fi
+
+          PLATFORM=$(docker image inspect \
+            --format '{{.Os}}/{{.Architecture}}' "$IMAGE")
+
+          if [[ "$PLATFORM" != "linux/amd64" ]]; then
+            echo "::error::Unexpected image platform: $PLATFORM"
+            exit 1
+          fi
+
+          echo "Verified image ID: $ACTUAL_IMAGE_ID"
+          echo "Verified platform: $PLATFORM"
+
+      - name: Generate registry image reference
+        id: registry
+        shell: bash
+        env:
+          OWNER: ${{ github.repository_owner }}
+          SERVICE: ${{ matrix.service }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          OWNER="${OWNER,,}"
+
+          REFERENCE="ghcr.io/${OWNER}/telemetry-pipeline-${SERVICE}:${COMMIT_SHA}"
+
+          echo "reference=$REFERENCE" >> "$GITHUB_OUTPUT"
+          echo "Registry reference: $REFERENCE"
+
+      - name: Authenticate to GHCR
+        uses: docker/login-action@v3
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag and publish scanned image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          IMAGE: ${{ matrix.image }}
+          REFERENCE: ${{ steps.registry.outputs.reference }}
+        run: |
+          set -euo pipefail
+
+          docker tag "$IMAGE" "$REFERENCE"
+          docker push "$REFERENCE"
+
+      - name: Record published image digest
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          REFERENCE: ${{ steps.registry.outputs.reference }}
+        run: |
+          set -euo pipefail
+
+          DIGEST=$(docker buildx imagetools inspect \
+            "$REFERENCE" \
+            --format '{{.Manifest.Digest}}')
+
+          if [[ ! "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "::error::Invalid registry digest: $DIGEST"
+            exit 1
+          fi
+
+          echo "Published image: $REFERENCE"
+          echo "Registry digest: $DIGEST"
+
+          {
+            echo "### Published container image"
+            echo
+            echo "- Image: \`$REFERENCE\`"
+            echo "- Digest: \`$DIGEST\`"
+          } >> "$GITHUB_STEP_SUMMARY"

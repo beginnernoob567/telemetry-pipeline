@@ -32,3 +32,13 @@ jobs:
         uses: ./.github/workflows/security.yml
         permissions:
             contents: read
+
+    publish:
+        needs:
+            - lint-and-test
+            - codeql
+            - docker
+            - security
+        uses: ./.github/workflows/publish.yml
+        permissions:
+            contents: read
