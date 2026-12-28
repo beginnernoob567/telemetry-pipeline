@@ -31,7 +31,7 @@ To solve this problem, the system must implement three core capabilities:
 **Prerequisites:** Docker and Docker Compose.
 
 ```bash
-git clone https://github.com/beginnernoob567/telemetry-pipeline.git
+git clone https://github.com/krishrajpal03/telemetry-pipeline.git
 cd telemetry-pipeline
 
 cp .env.example .env

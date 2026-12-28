@@ -231,7 +231,7 @@ behavior.
 
 ## References
 
-- [Pull Request #9](https://github.com/beginnernoob567/telemetry-pipeline/pull/9)
+- [Pull Request #9](https://github.com/krishrajpal03/telemetry-pipeline/pull/9)
 - [Alembic Documentation](https://alembic.sqlalchemy.org/)
 - [SQLAlchemy Documentation](https://docs.sqlalchemy.org/)
 - [TimescaleDB Documentation](https://docs.timescale.com/)

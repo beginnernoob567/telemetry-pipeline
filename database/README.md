@@ -696,5 +696,5 @@ or modifying revision tracking.
 - [Alembic Documentation](https://alembic.sqlalchemy.org/)
 - [TimescaleDB Documentation](https://docs.timescale.com/)
 - [Docker Compose Startup Order](https://docs.docker.com/compose/how-tos/startup-order/)
-- [Pull Request #9](https://github.com/beginnernoob567/telemetry-pipeline/pull/9)
+- [Pull Request #9](https://github.com/krishrajpal03/telemetry-pipeline/pull/9)
 - [ADR-005: Data Retention Strategy](../docs/adr/005-data-retention-strategy.md)
