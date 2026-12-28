@@ -157,6 +157,20 @@ jobs:
       - name: Build ${{ matrix.service }}
         run: docker compose build ${{ matrix.service }}
 
+      - name: Record image identity
+        id: image-identity
+        shell: bash
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          set -euo pipefail
+
+          IMAGE_ID=$(docker image inspect \
+            --format '{{.Id}}' "$IMAGE")
+
+          echo "Built image ID: $IMAGE_ID"
+          echo "image-id=$IMAGE_ID" >> "$GITHUB_OUTPUT"
+
       - name: Scan ${{ matrix.image }}
         uses: aquasecurity/trivy-action@v0.36.0
         with:
@@ -164,6 +178,47 @@ jobs:
           severity: 'CRITICAL,HIGH'
           ignore-unfixed: true
           exit-code: ${{ matrix.exit-code }}
+
+      - name: Export scanned image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          IMAGE: ${{ matrix.image }}
+          SERVICE: ${{ matrix.service }}
+          EXPECTED_IMAGE_ID: ${{ steps.image-identity.outputs.image-id }}
+        run: |
+          set -euo pipefail
+
+          ACTUAL_IMAGE_ID=$(docker image inspect \
+            --format '{{.Id}}' "$IMAGE")
+
+          if [[ "$ACTUAL_IMAGE_ID" != "$EXPECTED_IMAGE_ID" ]]; then
+            echo "::error::Image identity changed after scanning"
+            exit 1
+          fi
+
+          mkdir -p image-artifacts
+
+          docker save "$IMAGE" |
+            gzip -1 > "image-artifacts/${SERVICE}.tar.gz"
+
+          printf '%s\n' "$EXPECTED_IMAGE_ID" \
+            > "image-artifacts/${SERVICE}.image-id"
+
+          gzip -t "image-artifacts/${SERVICE}.tar.gz"
+
+          du -h "image-artifacts/${SERVICE}.tar.gz"
+
+      - name: Upload scanned image artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: scanned-image-${{ matrix.service }}
+          path: image-artifacts/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
 
   trivy-gate:
     runs-on: ubuntu-latest
