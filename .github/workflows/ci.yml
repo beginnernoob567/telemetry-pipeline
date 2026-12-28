@@ -27,4 +27,8 @@ jobs:
     docker:
         uses: ./.github/workflows/docker.yml
         permissions:
-            contents: read  
+            contents: read
+    security:
+        uses: ./.github/workflows/security.yml
+        permissions:
+            contents: read

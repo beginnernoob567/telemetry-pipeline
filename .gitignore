@@ -28,6 +28,8 @@ lib64/
 # ── Virtual environments ──────────────────────────────────────────────────────
 .venv/
 venv/
+.venv-security/
+venv-security
 env/
 ENV/
 
