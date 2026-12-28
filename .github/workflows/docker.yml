@@ -180,6 +180,7 @@ jobs:
           exit-code: ${{ matrix.exit-code }}
 
       - name: Export scanned image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
         env:
           IMAGE: ${{ matrix.image }}
@@ -209,6 +210,7 @@ jobs:
           du -h "image-artifacts/${SERVICE}.tar.gz"
 
       - name: Upload scanned image artifact
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
         with:
           name: scanned-image-${{ matrix.service }}
@@ -216,6 +218,7 @@ jobs:
           retention-days: 1
           compression-level: 0
           if-no-files-found: error
+          overwrite: true
 
   trivy-gate:
     runs-on: ubuntu-latest
