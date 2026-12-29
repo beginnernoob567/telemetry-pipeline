@@ -1,0 +1,114 @@
+# AWS EC2 deployment runbook
+
+Validated 2026-12-29 for a restricted synthetic-data demo. Commands below are for a new host unless stated otherwise; do not rerun blindly on the live host. Configuration is manual, not IaC.
+
+## 1. Provision and prepare
+
+Use Mumbai, Ubuntu 24.04 amd64, t3a.medium, encrypted 30 GiB gp3, public subnet with internet gateway, Elastic IP, IMDSv2 required, termination protection. Initially allow SSH only from your IPv4 /32. Keep 443 closed until local authentication tests pass. Use an ED25519 SSH key; verify host fingerprint via AWS console. Patch host and reboot if required. Install Docker Engine and Compose from the official Ubuntu Docker repository (https://docs.docker.com/engine/install/ubuntu/); use sudo rather than granting docker group access. Verify `docker version`, `docker compose version`, `systemctl is-active docker`, `df -h /` and `free -h`.
+
+## 2. Deploy application
+
+On EC2 create `/opt/telemetry-pipeline` owned by the deployment user, mode 0750. Transfer `compose.prod.yml` and `.env.prod.example` from the reviewed release. Create `.env.prod` with `install -m 0600 .env.prod.example .env.prod`. Generate a unique database password with a secure generator and edit privately. Set all seven image variables to the reviewed GHCR `image@sha256:...` references from one successful main release. Do not use mutable tags or mix releases. Keep a protected release manifest with exact digests; historical digests are not included in this runbook.
+
+```bash
+cd /opt/telemetry-pipeline
+sudo docker compose --env-file .env.prod -f compose.prod.yml config --quiet
+sudo docker compose --env-file .env.prod -f compose.prod.yml pull
+sudo docker compose --env-file .env.prod -f compose.prod.yml up -d --no-build --pull never
+sudo docker compose --env-file .env.prod -f compose.prod.yml ps -a
+curl -fsS http://127.0.0.1:8501/_stcore/health
+```
+
+Expect six running services, healthy DB/broker and two exited-zero initialization jobs. Inspect logs for failed migrations or topic setup. Verify fresh telemetry and dashboard via SSH tunnel if needed. Do not print resolved Compose config or environment secrets.
+
+## 3. Configure DNS and ingress
+
+Create DNS-only A record `telemetry` in `krishrajpal.dev` pointing to the Elastic IP. Verify from WSL with `dig +short A telemetry.krishrajpal.dev`; no AAAA is expected. Install Nginx, apache2-utils and Certbot from Ubuntu APT after reviewing `apt install --simulate`. The tested versions were Nginx 1.24.0 and Certbot 2.9.0; use supported security updates rather than freezing versions.
+
+Back up `/etc/nginx/nginx.conf` and any existing site files. Apply the two changes in `infra/nginx/nginx.conf.patch` manually inside the http block (package defaults may differ). Copy websocket.conf to `/etc/nginx/conf.d/`. Create `/var/www/letsencrypt/.well-known/acme-challenge` root:root 0755. Disable the packaged default site. Initially configure an HTTP-only default server returning 444 and an HTTP-only telemetry site as follows:
+
+```nginx
+server {
+    listen 80;
+    listen [::]:80;
+    server_name telemetry.krishrajpal.dev;
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/letsencrypt;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+    location / { return 404; }
+}
+```
+
+Enable both sites using symlinks in sites-enabled; validate `sudo nginx -t` before `sudo systemctl reload nginx`. Open SG TCP80 IPv4 anywhere. Place a temporary test file in the challenge directory; verify public HTTP 200 and dashboard 404 from WSL, then remove the file. Never expose the plaintext dashboard.
+
+## 4. Credentials and certificate
+
+```bash
+sudo install -d -o root -g www-data -m 0750 /etc/nginx/auth
+sudo test ! -e /etc/nginx/auth/telemetry.htpasswd && sudo install -o root -g www-data -m 0640 /dev/null /etc/nginx/auth/telemetry.htpasswd
+sudo htpasswd -B -C 10 /etc/nginx/auth/telemetry.htpasswd telemetry-viewer
+sudo chown root:www-data /etc/nginx/auth/telemetry.htpasswd
+sudo chmod 0640 /etc/nginx/auth/telemetry.htpasswd
+sudo certbot certonly --webroot -w /var/www/letsencrypt --cert-name telemetry.krishrajpal.dev --key-type ecdsa -d telemetry.krishrajpal.dev
+```
+
+Choose a strong unique password interactively; never commit the hash or key. Register ACME with your email and review terms. Verify certificate with `sudo certbot certificates`.
+
+## 5. Activate final configuration
+
+Transfer the reviewed infra files to the host. From their parent repository directory on EC2 (or an equivalent temporary staging directory):
+
+```bash
+sudo install -m 0644 infra/nginx/telemetry.conf /etc/nginx/sites-available/telemetry.krishrajpal.dev
+sudo install -m 0644 infra/nginx/reject-default.conf /etc/nginx/sites-available/reject-default
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+Ensure sites-enabled links point to those two files only. Keep 443 blocked externally. Test locally:
+
+```bash
+curl -I --resolve telemetry.krishrajpal.dev:80:127.0.0.1 http://telemetry.krishrajpal.dev/
+curl -I --resolve telemetry.krishrajpal.dev:443:127.0.0.1 https://telemetry.krishrajpal.dev/
+curl --user telemetry-viewer --resolve telemetry.krishrajpal.dev:443:127.0.0.1 https://telemetry.krishrajpal.dev/_stcore/health
+```
+
+Expect 301, 401 and `ok` respectively. Do not use `-k`. Test wrong password (401), root (200 with credentials), unauthenticated health/config/stream (401), authenticated WebSocket upgrade (101), unknown SNI rejection. Then allow SG TCP443 IPv4 anywhere. From WSL repeat public redirect/auth tests without --resolve; check 80/443 reachable and 8501/8080/5432/9092 inaccessible. Verify browser navigation and chart updates. Keep SSH restricted.
+
+## 6. Renewal
+
+```bash
+sudo install -o root -g root -m 0750 infra/certbot/reload-nginx.sh /etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh
+sudo systemctl enable --now certbot.timer
+systemctl is-enabled certbot.timer
+systemctl is-active certbot.timer
+sudo certbot renew --cert-name telemetry.krishrajpal.dev --dry-run --run-deploy-hooks
+sudo journalctl -u nginx --since '10 minutes ago' --no-pager
+sudo certbot certificates
+```
+
+Dry run uses staging and does not replace the live certificate. Nginx validation messages on stderr are normal if successful; verify reload journal and unchanged production certificate. Recheck HTTPS 401. Initial expiry 2027-03-29; monitor future expiry and renewal failures.
+
+## 7. Operations and troubleshooting
+
+| Symptom | Checks |
+|---|---|
+| DNS wrong | dig A, Cloudflare record, EIP association |
+| Timeout | SG, route table, listener (`ss -lntp`), NACL |
+| TLS error | certificate dates, hostname, nginx -t, error log |
+| 401 | correct username/password, password file permissions |
+| 502 | loopback health, Compose ps and dashboard logs |
+| WebSocket failure | upgrade map, proxy headers, browser developer tools |
+| Renewal failure | public HTTP challenge path, certbot logs, timer journal |
+| Stale data | consumer/broker/DB logs, latest telemetry timestamp |
+
+Daily initially: `df -h /`, `free -h`, `sudo docker stats --no-stream`, `sudo docker system df`, AWS CPU credits and billing. Inspect `/var/log/nginx/telemetry.error.log` and access log. Docker json-file rotation 10m/3 files per service; host Nginx daily logrotate with 14 rotations, not a strict size cap. Review capacity within 24 hours.
+
+## 8. Rollback and containment
+
+If ingress fails, close public 443 first; restore the backed-up HTTP challenge-only configuration and default rejection site, validate and reload. Do not restore a plaintext dashboard. For application rollback, restore prior reviewed digest references and recreate affected services after verifying schema compatibility; migrations may require separate recovery planning. Do not automatically downgrade or delete volumes. No tested backup/restore yet. Stop simulator if disk exhaustion threatens; investigate before deleting data. For compromise, restrict ingress, rotate credentials and investigate.
+
+## Evidence and limitations
+
+Production issuance, local WebSocket 101, public 301/401, authenticated browser charts, and staging renewal with successful reload at 18:20:05 UTC were observed. Final SG screenshot and sustained automatic refresh interval are not independently verified. Actual unattended renewal, capacity/load, reboot recovery and backup restoration remain untested. See [accepted risks](accepted-risks.md).

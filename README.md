@@ -173,7 +173,7 @@ Telemetry retention uses native TimescaleDB chunk deletion with a one-day chunk 
 
 Historical alerts and failures are cleaned through a scheduled database procedure that executes every 15 minutes and deletes up to 5,000 expired records per table per execution.
 
-The production simulator uses a base tick interval of 1,000 milliseconds, while development uses 200 milliseconds.
+The production template requests a 1,000 ms base tick, but the current simulator hardcodes 200 ms. Correcting this mismatch is a follow-up task. Observed ingestion was approximately 49 rows/s; monitor disk capacity closely.
 
 Retention policies reduce uncontrolled storage accumulation but do not guarantee a fixed maximum disk usage.
 
@@ -189,7 +189,7 @@ Production uses a separate Docker Compose configuration and prebuilt container i
 cp .env.prod.example .env.prod
 ```
 
-Configure production credentials and image references before deployment.
+Configure production credentials and pin all seven image references to reviewed GHCR digests before deployment. Restrict `.env.prod` to mode 0600.
 
 Validate the production configuration:
 
@@ -202,7 +202,7 @@ Start the stack after the required images are available:
 
 ```bash
 docker compose --env-file .env.prod \
-  -f compose.prod.yml up -d --no-build --wait
+  -f compose.prod.yml up -d --no-build --pull never
 ```
 
 Inspect service status:
@@ -212,7 +212,13 @@ docker compose --env-file .env.prod \
   -f compose.prod.yml ps -a
 ```
 
-The production configuration keeps TimescaleDB and Redpanda on the internal Docker network.
+The production configuration keeps TimescaleDB and Redpanda on the internal Docker network. Dashboard and console are published only on loopback. Pull the reviewed images before starting the stack.
+
+### Hosted demo
+
+[telemetry.krishrajpal.dev](https://telemetry.krishrajpal.dev) — AWS EC2, Cloudflare DNS-only, Nginx TLS and Basic Authentication. Access is restricted to trusted visitors; contact the maintainer for access. Certificate renewal is automated and staging-tested. This is a synthetic-data portfolio deployment, not a fully production-ready service.
+
+See the [deployment runbook](docs/deployment/aws-ec2-runbook.md) and [accepted risks](docs/deployment/accepted-risks.md).
 
 ---
 
@@ -228,6 +234,8 @@ GitHub Actions validates repository changes through:
 - Trivy container vulnerability scanning.
 - Database migration integration testing.
 - Retention configuration and functional behavior testing.
+- Python dependency auditing and Gitleaks secret scanning.
+- GHCR publishing of validated images on main after CI gates pass.
 
 Migration integration tests run against an isolated TimescaleDB instance and validate schema creation, repeated migration execution, retention behavior, downgrade and re-upgrade.
 
@@ -248,9 +256,10 @@ telemetry-pipeline/
 │   ├── tests/                     # Database integration tests
 │   ├── Dockerfile
 │   └── README.md
-├── docker/                        # Infrastructure image definitions
+├── infra/                         # Host Nginx and Certbot configuration
 ├── docs/
 │   ├── adr/                       # Architecture decision records
+│   ├── deployment/                # Runbook and risk register
 │   ├── decisions.md
 │   ├── schema.md
 │   └── project.md
@@ -267,3 +276,6 @@ Architectural decisions and their trade-offs are documented in [`docs/adr/`](doc
 
 - [Database Migration Management](docs/adr/004-database-migration-management.md)
 - [Data Retention Strategy](docs/adr/005-data-retention-strategy.md)
+
+- [AWS Deployment Strategy](docs/adr/006-aws-deployment-strategy.md)
+- [Ingress and TLS Management](docs/adr/007-ingress-and-tls-management.md)

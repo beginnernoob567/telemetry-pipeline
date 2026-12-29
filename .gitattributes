@@ -1,0 +1,3 @@
+
+# Preserve unified diff context whitespace
+infra/nginx/nginx.conf.patch -whitespace
