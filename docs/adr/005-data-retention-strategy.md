@@ -226,3 +226,7 @@ Automated retention tests have been integrated into the migration integration CI
 - https://docs.redpanda.com/
 - https://alembic.sqlalchemy.org/
 - ADR-004: Database Migration Management
+
+## Deployment observation — 2026-12-29
+
+The 1,000 ms production interval above is intended, not effective: source review found a hardcoded 200 ms interval. A short EC2 sample measured ~49.2 rows/s and ~709 bytes/row including indexes, extrapolating to ~2.8 GiB/day or ~19.7 GiB in seven days, excluding other growth. With 30 GiB EBS and ~8 GiB already used, capacity is tight. Retention expiry has not been observed over a full window. Monitor daily initially and prioritize simulator configuration and storage optimization (Tasks 016/017). See [accepted risks](../deployment/accepted-risks.md).
