@@ -11,8 +11,17 @@ TOPICS = {
 }
 
 # ── Timing ────────────────────────────────────────────────────────────────────
-BASE_TICK_MS = 200  # base emission interval in milliseconds
-JITTER_MS = 30  # ± jitter per device, keeps ticks unsynchronised
+BASE_TICK_MS = int(os.getenv("BASE_TICK_MS", "200"))
+JITTER_MS = int(os.getenv("JITTER_MS", "30"))
+
+if BASE_TICK_MS <= 0:
+    raise ValueError("BASE_TICK_MS must be positive")
+
+if JITTER_MS < 0:
+    raise ValueError("JITTER_MS must be non-negative")
+
+if JITTER_MS >= BASE_TICK_MS:
+    raise ValueError("JITTER_MS must be smaller than BASE_TICK_MS")
 
 # ── Fleet definition ──────────────────────────────────────────────────────────
 # Format: (device_id, scenario)
@@ -68,7 +77,7 @@ SPIKE = {
         "metric": "coolant_pressure_psi",
         "spike_value": 170.0,  # well above 140 threshold
         "duration_ticks": 75,
-        "every_ticks": 150,  # spike every ~60 seconds
+        "every_ticks": 150,  # spike interval in simulation ticks
     },
     "PUMO": {
         "metric": "vibration_rms_mm_s",
@@ -80,6 +89,6 @@ SPIKE = {
 
 # ── Sensor dropout config ─────────────────────────────────────────────────────
 DROPOUT = {
-    "silence_ticks_min": 150,  # minimum silence ~60 seconds
-    "silence_ticks_max": 300,  # maximum silence ~120 seconds
+    "silence_ticks_min": 150,  # minimum silence in simulation ticks
+    "silence_ticks_max": 300,  # maximum silence in simulation ticks
 }

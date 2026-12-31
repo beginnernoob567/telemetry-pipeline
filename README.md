@@ -120,7 +120,8 @@ Selected configuration variables:
 | `POSTGRES_USER` | Database username |
 | `POSTGRES_PASSWORD` | Database password |
 | `TIMESCALEDB_HOST_PORT` | Published development database port |
-| `BASE_TICK_MS` | Simulator base tick interval |
+| `BASE_TICK_MS` | Simulator base tick interval in milliseconds (default: 200; production template: 500) |
+| `JITTER_MS` | Per-device timing jitter in milliseconds (default: 30; must be non-negative and smaller than `BASE_TICK_MS`) |
 
 Refer to `.env.example` and `.env.prod.example` for environment-specific configuration.
 
@@ -173,7 +174,12 @@ Telemetry retention uses native TimescaleDB chunk deletion with a one-day chunk 
 
 Historical alerts and failures are cleaned through a scheduled database procedure that executes every 15 minutes and deletes up to 5,000 expired records per table per execution.
 
-The production template requests a 1,000 ms base tick, but the current simulator hardcodes 200 ms. Correcting this mismatch is a follow-up task. Observed ingestion was approximately 49 rows/s; monitor disk capacity closely.
+The simulator reads its timing configuration from environment variables.
+The production template specifies a 500 ms base tick with 30 ms jitter.
+The initial EC2 deployment used a hardcoded 200 ms interval and produced
+approximately 49 rows/s. The revised configuration is expected to reduce
+ingestion by approximately 60%. Actual resource savings require
+post-deployment verification. Continue monitoring disk capacity.
 
 Retention policies reduce uncontrolled storage accumulation but do not guarantee a fixed maximum disk usage.
 

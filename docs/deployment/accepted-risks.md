@@ -27,7 +27,7 @@ Complete Task 013 using Nginx Basic Authentication over HTTPS, rather than expan
 | R02 | High | Raw DLQ payloads, exception strings and dynamic HTML | Trusted users only; no real/customer data; do not publish credentials. | 014 |
 | R03 | High | Unbounded public connection pressure and query workload | Strong unique password, HTTPS only, inspect logs/resources; Basic Auth does not stop DoS. | 014/017 |
 | R04 | High | Potential skipped Kafka offsets after failed writes | Synthetic data only; investigate errors; no zero-loss claim. | 015 |
-| R05 | High | Disk exhaustion and simulator timing mismatch | Check disk at least daily initially; intervene before capacity runs out; see triggers below. | 016/017 |
+| R05 | High | Disk exhaustion and simulator timing mismatch | Environment-driven simulator timing implemented; production deployment and resource savings verification pending. Continue daily disk monitoring; see triggers below. | 016/017 |
 | R06 | Medium | Repeated queries, connection churn, missing timeouts and false healthy empty states | Restrict audience; manually verify pipeline freshness and DB health. | 014/016 |
 | R07 | High | No automated alerts; burst CPU surplus charges possible | Manual checks of host, AWS billing and CPU credits. | 017 |
 | R08 | High | Single host/volume, no tested backup or restore | Disposable synthetic data only; retain reproducible configuration and release digests. | 018 |
@@ -37,6 +37,13 @@ Complete Task 013 using Nginx Basic Authentication over HTTPS, rather than expan
 ## Capacity and operational guardrails
 
 Observed short sample: ~49.2 rows/s, ~709 bytes/row effective hypertable footprint including indexes, approximately 2.8 GiB/day or 19.7 GiB over seven days. With a 30 GiB EBS volume and roughly 8 GiB already used, this is tight even before additional WAL, broker and log growth. This is an extrapolation, not a sustained measurement; retention expiry has not been demonstrated. Basic Auth does not reduce ingestion.
+
+Simulator configuration follow-up (2026-12-31):
+Environment-driven timing
+has been implemented with startup validation and regression tests.
+The production template now specifies a 500 ms base interval and 30 ms
+jitter. Production rollout and sustained resource measurements remain
+pending. Disk exhaustion risk remains open.
 
 Proposed initial checks: daily `df -h /`, `sudo docker system df`, `sudo docker stats --no-stream`, service health, Nginx logs and AWS billing/CPU credits. Review again within 24–48 hours of deployment and continue daily checks until storage growth is understood and capacity is stable. At 70% disk usage investigate and plan capacity; at 80% act promptly (reduce ingestion through a verified configuration change, expand storage or pause simulator safely); at 90% treat as urgent and suspend nonessential ingestion. Do not delete database volumes or blindly prune. These thresholds are proposed, not configured alarms. If growth is faster than expected, bring Task 016/017 forward immediately.
 
