@@ -229,4 +229,19 @@ Automated retention tests have been integrated into the migration integration CI
 
 ## Deployment observation — 2026-12-29
 
-The 1,000 ms production interval above is intended, not effective: source review found a hardcoded 200 ms interval. A short EC2 sample measured ~49.2 rows/s and ~709 bytes/row including indexes, extrapolating to ~2.8 GiB/day or ~19.7 GiB in seven days, excluding other growth. With 30 GiB EBS and ~8 GiB already used, capacity is tight. Retention expiry has not been observed over a full window. Monitor daily initially and prioritize simulator configuration and storage optimization (Tasks 016/017). See [accepted risks](../deployment/accepted-risks.md).
+During the initial EC2 deployment, the intended 1,000 ms production
+interval was ineffective because the simulator hardcoded a 200 ms interval. A short EC2 sample measured ~49.2 rows/s and ~709 bytes/row including indexes, extrapolating to ~2.8 GiB/day or ~19.7 GiB in seven days, excluding other growth. With 30 GiB EBS and ~8 GiB already used, capacity is tight. Retention expiry has not been observed over a full window. Monitor daily initially and prioritize simulator configuration and storage optimization (Tasks 016/017). See [accepted risks](../deployment/accepted-risks.md).
+
+### Simulator configuration follow-up — 2026-12-31
+
+The simulator now reads and validates `BASE_TICK_MS` and `JITTER_MS`
+from environment variables. The production template specifies 500 ms
+and 30 ms respectively.
+
+Based on the initial ingestion sample, the revised interval is expected
+to reduce ingestion to approximately 19.7 rows/s and telemetry storage
+growth to approximately 1.12 GiB/day, assuming proportional scaling.
+
+These estimates exclude WAL, broker storage and other filesystem growth.
+Post-deployment measurements are required to validate the improvement.
+Existing retention policies remain unchanged.
