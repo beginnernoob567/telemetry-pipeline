@@ -171,6 +171,16 @@ jobs:
           echo "Built image ID: $IMAGE_ID"
           echo "image-id=$IMAGE_ID" >> "$GITHUB_OUTPUT"
 
+      - name: Verify container runtime security
+        if: contains(fromJSON('["simulator", "consumer", "dashboard", "db-migrate"]'), matrix.service)
+        shell: bash
+        env:
+          SERVICE: ${{ matrix.service }}
+          IMAGE: ${{ steps.image-identity.outputs.image-id }}
+        run: |
+          bash scripts/verify_container_security.sh \
+            "$SERVICE" "$IMAGE"
+
       - name: Scan ${{ matrix.image }}
         uses: aquasecurity/trivy-action@v0.36.0
         with:
