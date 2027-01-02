@@ -307,3 +307,19 @@ and consumer do not start until Redpanda and TimescaleDB are ready.
   failures in consumer go to telemetry.failures with the retry count,
   if in the next retry it passes, we write it to failures db and commit
   redpanda, if it still fails after 3 attempts, we move it to dlq.
+
+---
+
+## 11. Database security — dedicated least-privilege roles
+
+**Decision:** Replace shared PostgreSQL administrator credentials with independent migration, consumer and dashboard identities.
+
+**Reasoning:** Each service has different database responsibilities. The dashboard requires approved read access, the consumer requires ingestion and alert-management permissions, and the migrator requires schema ownership privileges.
+
+Separating these responsibilities reduces the impact of application compromise and prevents unnecessary credential exposure.
+
+Administrative provisioning is handled through a dedicated script. Application permissions are managed through Alembic migrations, and Docker Compose explicitly defines the environment variables required by each service.
+
+This decision supersedes the original assumption in Section 9 that Docker Compose startup alone is sufficient for database initialization.
+
+See [ADR-008: Database Least Privilege](adr/008-database-least-privilege.md).

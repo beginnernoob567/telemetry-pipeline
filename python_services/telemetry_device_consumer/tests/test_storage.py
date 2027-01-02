@@ -1,5 +1,6 @@
 import asyncio
 import json
+from unittest.mock import AsyncMock
 
 import pytest
 import storage
@@ -41,3 +42,37 @@ def test_disconnected_devices(db):
     conn.fetch.return_value = [{"device_id": "IN_BLR_CHIL_01"}]
     assert asyncio.run(storage.mark_devices_disconnected(pool, 30)) == ["IN_BLR_CHIL_01"]
     assert conn.fetch.call_args.args[1:] == ("30",)
+
+
+def test_create_pool_requires_password(monkeypatch):
+    monkeypatch.setattr(storage, "POSTGRES_PASSWORD", None)
+
+    with pytest.raises(RuntimeError, match="POSTGRES_PASSWORD"):
+        asyncio.run(storage.create_pool())
+
+
+def test_create_pool_uses_configured_credentials(monkeypatch, db):
+    pool, _ = db
+
+    monkeypatch.setattr(storage, "POSTGRES_HOST", "timescaledb")
+    monkeypatch.setattr(storage, "POSTGRES_PORT", 5432)
+    monkeypatch.setattr(storage, "POSTGRES_DB", "telemetry")
+    monkeypatch.setattr(storage, "POSTGRES_USER", "pipeline_consumer")
+    monkeypatch.setattr(storage, "POSTGRES_PASSWORD", "test-password")
+
+    mock_create_pool = AsyncMock(return_value=pool)
+    monkeypatch.setattr(storage.asyncpg, "create_pool", mock_create_pool)
+
+    result = asyncio.run(storage.create_pool())
+
+    assert result is pool
+
+    mock_create_pool.assert_awaited_once_with(
+        host="timescaledb",
+        port=5432,
+        database="telemetry",
+        user="pipeline_consumer",
+        password="test-password",
+        min_size=2,
+        max_size=10,
+    )

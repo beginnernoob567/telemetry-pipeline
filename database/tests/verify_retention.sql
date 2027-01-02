@@ -4,9 +4,9 @@ BEGIN
     IF NOT EXISTS (
         SELECT 1
         FROM public.alembic_version
-        WHERE version_num = '0002'
+        WHERE version_num = '0003'
     ) THEN
-        RAISE EXCEPTION 'Expected migration revision 0002';
+        RAISE EXCEPTION 'Expected migration revision 0003';
     END IF;
 
     -- Verify telemetry chunk interval

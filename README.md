@@ -35,8 +35,27 @@ git clone https://github.com/krishrajpal03/telemetry-pipeline.git
 cd telemetry-pipeline
 
 cp .env.example .env
+chmod 600 .env
+
+# Generate separate database service passwords.
+for role in MIGRATOR CONSUMER DASHBOARD; do
+    name="${role}_DB_PASSWORD"
+    sed -i "/^${name}=/d" .env
+    printf '%s=%s\n' "$name" "$(openssl rand -hex 32)" >> .env
+done
 
 docker compose build
+
+# Provision database roles, authentication and schema.
+(
+    set -euo pipefail
+    set -a
+    source .env
+    set +a
+
+    ./scripts/provision_database.sh
+)
+
 docker compose up -d --wait
 ```
 
@@ -117,8 +136,14 @@ Selected configuration variables:
 | `POSTGRES_HOST` | Internal database hostname |
 | `POSTGRES_PORT` | Internal database port |
 | `POSTGRES_DB` | Database name |
-| `POSTGRES_USER` | Database username |
-| `POSTGRES_PASSWORD` | Database password |
+| `POSTGRES_USER` | Database administrator username; used for database initialization and provisioning |
+| `POSTGRES_PASSWORD` | Database administrator password; not injected into application services |
+| `MIGRATOR_DB_USER` | Dedicated migration login |
+| `MIGRATOR_DB_PASSWORD` | Migration login password |
+| `CONSUMER_DB_USER` | Restricted consumer login |
+| `CONSUMER_DB_PASSWORD` | Consumer login password |
+| `DASHBOARD_DB_USER` | Read-only dashboard login |
+| `DASHBOARD_DB_PASSWORD` | Dashboard login password |
 | `TIMESCALEDB_HOST_PORT` | Published development database port |
 | `BASE_TICK_MS` | Simulator base tick interval in milliseconds (default: 200; production template: 500) |
 | `JITTER_MS` | Per-device timing jitter in milliseconds (default: 30; must be non-negative and smaller than `BASE_TICK_MS`) |
@@ -158,6 +183,21 @@ See [Database Migration Management](database/README.md) for migration operations
 See [Database Schema](docs/schema.md) for the schema reference.
 
 ---
+
+## Database Security
+
+The database follows the principle of least privilege. Application services no longer share administrator credentials.
+
+- The simulator receives no database credentials.
+- The consumer receives only the database permissions required for ingestion, device state management and alert processing.
+- The dashboard has read-only access to approved application data.
+- Raw failed-message payloads and internal error reasons are restricted to database operators.
+- Alembic uses a dedicated migration login that assumes the application ownership role.
+- PostgreSQL requires SCRAM-SHA-256 password authentication and prohibits direct connections as ownership and permission-group roles.
+
+Administrative provisioning is managed through `scripts/provision_database.sh`, while application permissions are versioned through Alembic.
+
+See [Database Security and Migration Management](database/README.md) and [ADR-008: Database Least Privilege](docs/adr/008-database-least-privilege.md).
 
 ## Data Retention and Storage Management
 
@@ -204,6 +244,18 @@ docker compose --env-file .env.prod \
   -f compose.prod.yml config --quiet
 ```
 
+(
+    set -euo pipefail
+    set -a
+    source .env.prod
+    set +a
+
+    sudo --preserve-env=MIGRATOR_DB_PASSWORD,CONSUMER_DB_PASSWORD,DASHBOARD_DB_PASSWORD \
+        bash scripts/provision_database.sh \
+        --env-file .env.prod \
+        -f compose.prod.yml
+)
+
 Start the stack after the required images are available:
 
 ```bash
@@ -242,6 +294,9 @@ GitHub Actions validates repository changes through:
 - Retention configuration and functional behavior testing.
 - Python dependency auditing and Gitleaks secret scanning.
 - GHCR publishing of validated images on main after CI gates pass.
+- Database authentication and least-privilege authorization regression tests.
+- Permission migration downgrade and re-upgrade testing.
+- Fresh database provisioning and legacy administrator-owned database transition testing.
 
 Migration integration tests run against an isolated TimescaleDB instance and validate schema creation, repeated migration execution, retention behavior, downgrade and re-upgrade.
 

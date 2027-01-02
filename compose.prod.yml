@@ -60,9 +60,9 @@ services:
     environment:
       POSTGRES_HOST: timescaledb
       POSTGRES_PORT: 5432
-      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB must be set}
-      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER must be set}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${MIGRATOR_DB_USER}
+      POSTGRES_PASSWORD: ${MIGRATOR_DB_PASSWORD}
     depends_on:
       timescaledb:
         condition: service_healthy
@@ -109,9 +109,10 @@ services:
   simulator:
     image: ${SIMULATOR_IMAGE:-telemetry-simulator/simulator:v1.0.0}
     logging: *default-logging
-    env_file: .env.prod
     environment:
       REDPANDA_BROKERS: redpanda:9092
+      BASE_TICK_MS: ${BASE_TICK_MS:-200}
+      JITTER_MS: ${JITTER_MS:-30}
     depends_on:
       redpanda-init:
         condition: service_completed_successfully
@@ -123,10 +124,19 @@ services:
   consumer:
     image: ${CONSUMER_IMAGE:-telemetry-consumer/consumer:v1.0.0}
     logging: *default-logging
-    env_file: .env.prod
     environment:
       REDPANDA_BROKERS: redpanda:9092
       POSTGRES_HOST: timescaledb
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${CONSUMER_DB_USER}
+      POSTGRES_PASSWORD: ${CONSUMER_DB_PASSWORD}
+      CONSUMER_GROUP_ID: ${CONSUMER_GROUP_ID:-telemetry-consumer-group}
+      DISCONNECTION_THRESHOLD_S: ${DISCONNECTION_THRESHOLD_S:-30}
+      ALERT_COOLDOWN_S: ${ALERT_COOLDOWN_S:-300}
+      ISOLATION_FOREST_MIN_READINGS: ${ISOLATION_FOREST_MIN_READINGS:-50}
+      ISOLATION_FOREST_RETRAIN_EVERY: ${ISOLATION_FOREST_RETRAIN_EVERY:-100}
+      WATCHDOG_INTERVAL_S: ${WATCHDOG_INTERVAL_S:-10}
     depends_on:
       redpanda-init:
         condition: service_completed_successfully
@@ -142,9 +152,13 @@ services:
   dashboard:
     image: ${DASHBOARD_IMAGE:-telemetry-dashboard/dashboard:v1.0.0}
     logging: *default-logging
-    env_file: .env.prod
     environment:
       POSTGRES_HOST: timescaledb
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${DASHBOARD_DB_USER}
+      POSTGRES_PASSWORD: ${DASHBOARD_DB_PASSWORD}
+      DASHBOARD_REFRESH_SECONDS: ${DASHBOARD_REFRESH_SECONDS:-10}
     ports:
       - "127.0.0.1:8501:8501"
     depends_on:

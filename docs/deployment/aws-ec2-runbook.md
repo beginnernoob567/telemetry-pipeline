@@ -109,6 +109,65 @@ Daily initially: `df -h /`, `free -h`, `sudo docker stats --no-stream`, `sudo do
 
 If ingress fails, close public 443 first; restore the backed-up HTTP challenge-only configuration and default rejection site, validate and reload. Do not restore a plaintext dashboard. For application rollback, restore prior reviewed digest references and recreate affected services after verifying schema compatibility; migrations may require separate recovery planning. Do not automatically downgrade or delete volumes. No tested backup/restore yet. Stop simulator if disk exhaustion threatens; investigate before deleting data. For compromise, restrict ingress, rotate credentials and investigate.
 
+## 9. Database security provisioning and migration
+
+Task 014b introduces dedicated database credentials and application permissions.
+
+### Fresh deployment
+
+1. Configure administrator credentials and generate independent migration, consumer and dashboard passwords.
+2. Restrict `.env.prod` to mode 0600.
+3. Obtain the reviewed Compose configuration, provisioning scripts, security SQL files and digest-pinned container images from the same release.
+4. Validate Compose configuration and pull the required images.
+5. Run `scripts/provision_database.sh` with the production Compose arguments and exported service passwords.
+6. Start the application services after provisioning succeeds.
+
+### Existing deployment
+
+Perform the transition during a controlled maintenance window.
+
+- Keep Nginx Basic Authentication enabled.
+- Record existing container image digests, database revision, application table ownership and retention job configuration.
+- Back up the current environment, Compose configuration and PostgreSQL authentication configuration.
+- Create a database recovery point and verify that sufficient disk capacity is available.
+- Stop the simulator, consumer and dashboard before changing credentials or ownership.
+- Run administrative provisioning and upgrade the database to Alembic head.
+- Verify authentication, application permissions, ownership and retention jobs.
+- Recreate application containers with their restricted credentials and reviewed image digests.
+- Verify ingestion freshness, consumer logs, dashboard health, failure metadata presentation and external access restrictions.
+
+Do not delete persistent volumes.
+
+### Verification
+
+Run the automated database authentication and authorization checks against the deployed database.
+
+Verify that application containers no longer receive administrator credentials and that the simulator receives no database credentials.
+
+Confirm that both application retention jobs remain scheduled and owned by `pipeline_owner`.
+
+### Rollback and containment
+
+If provisioning or application verification fails, stop affected services and retain restricted ingress.
+
+The provisioning script attempts to restore the preceding PostgreSQL authentication configuration if authentication installation fails.
+
+Application image rollback alone does not reverse database ownership, permissions or authentication changes. Alembic downgrade of revision `0003` revokes application grants but does not restore the original administrator-owned database configuration.
+
+Use a reviewed database recovery procedure or a compatible application rollback after evaluating the database state.
+
+Do not perform destructive schema downgrades or volume deletion as a routine production rollback.
+
+### Credential rotation
+
+Generate new credentials for the affected service and update the protected environment file.
+
+Stop affected application services, rerun administrative provisioning with the updated credentials, and recreate the services that consume those credentials.
+
+Verify authentication and application health before completing rotation.
+
+Administrator credential rotation is a separate administrative operation. Editing `POSTGRES_PASSWORD` in an environment file does not automatically change an existing PostgreSQL administrator password.
+
 ## Evidence and limitations
 
 Production issuance, local WebSocket 101, public 301/401, authenticated browser charts, and staging renewal with successful reload at 18:20:05 UTC were observed. Final SG screenshot and sustained automatic refresh interval are not independently verified. Actual unattended renewal, capacity/load, reboot recovery and backup restoration remain untested. See [accepted risks](accepted-risks.md).

@@ -30,18 +30,34 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Prepare CI environment
-        run: cp .env.example .env
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          cp .env.example .env
+          chmod 600 .env
+
+          for role in MIGRATOR CONSUMER DASHBOARD; do
+            name="${role}_DB_PASSWORD"
+            password="$(openssl rand -hex 32)"
+
+            echo "::add-mask::$password"
+
+            sed -i "/^${name}=/d" .env
+
+            printf '%s=%s\n' "$name" "$password" >> .env
+            printf '%s=%s\n' "$name" "$password" >> "$GITHUB_ENV"
+          done
 
       - name: Build database and migration images
         run: docker compose build timescaledb db-migrate
 
-      - name: Start migration test database
-        run: docker compose up -d --wait timescaledb
-
-      - name: Apply database migrations
-        run: docker compose run --rm db-migrate alembic upgrade head
+      - name: Provision database and apply migrations
+        run: bash scripts/provision_database.sh
 
       - name: Verify database revision
         run: docker compose run --rm db-migrate alembic current --check-heads
@@ -49,23 +65,44 @@ jobs:
       - name: Verify database schema
         run: |
           docker compose exec -T timescaledb \
-            sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
+            sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -X -w -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
             < database/tests/verify_schema.sql
 
       - name: Verify retention configuration
         run: |
           docker compose exec -T timescaledb \
-            sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
+            sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -X -w -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
             < database/tests/verify_retention.sql
+
+      - name: Verify database permissions
+        run: |
+          docker compose exec -T timescaledb \
+            sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -X -w -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
+            < database/tests/verify_permissions.sql
+
+      - name: Verify database authentication
+        run: bash scripts/verify_db_authentication.sh
 
       - name: Test retention behavior
         run: |
           docker compose exec -T timescaledb \
-            sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
+            sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -X -w -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
             < database/tests/test_retention_behavior.sql
 
-      - name: Verify repeat migration execution
-        run: docker compose run --rm db-migrate alembic upgrade head
+      - name: Verify repeat database provisioning
+        run: bash scripts/provision_database.sh
+
+      - name: Verify authentication after repeat provisioning
+        run: bash scripts/verify_db_authentication.sh
+
+      - name: Test permission downgrade
+        run: docker compose run --rm --no-deps db-migrate alembic downgrade 0002
+
+      - name: Verify permission downgrade
+        run: |
+          docker compose exec -T timescaledb \
+            sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -X -w -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
+            < database/tests/verify_permissions_downgrade.sql
 
       - name: Test retention downgrade
         run: docker compose run --rm db-migrate alembic downgrade 0001
@@ -73,13 +110,13 @@ jobs:
       - name: Verify retention downgrade
         run: |
           docker compose exec -T timescaledb \
-            sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
+            sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -X -w -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
             < database/tests/verify_retention_downgrade.sql
 
       - name: Verify baseline schema after retention downgrade
         run: |
           docker compose exec -T timescaledb \
-            sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
+            sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -X -w -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
             < database/tests/verify_schema.sql
 
       - name: Test database downgrade
@@ -88,7 +125,7 @@ jobs:
       - name: Verify database downgrade
         run: |
           docker compose exec -T timescaledb \
-            sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
+            sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -X -w -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
             < database/tests/verify_downgrade.sql
 
       - name: Test database re-upgrade
@@ -100,14 +137,144 @@ jobs:
       - name: Verify restored database schema
         run: |
           docker compose exec -T timescaledb \
-            sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
+            sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -X -w -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
             < database/tests/verify_schema.sql
 
       - name: Verify restored retention configuration
         run: |
           docker compose exec -T timescaledb \
-            sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
+            sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -X -w -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
             < database/tests/verify_retention.sql
+
+      - name: Verify restored database permissions
+        run: |
+          docker compose exec -T timescaledb \
+            sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -X -w -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
+            < database/tests/verify_permissions.sql
+
+      - name: Reset database for legacy migration test
+        run: |
+          docker compose down -v
+          docker compose up -d --wait timescaledb
+
+      - name: Prepare legacy migration configuration
+        run: |
+          git show 77b2f49ad2a7edd860156867c83897c6400ccd7d:database/migrations/env.py \
+            > "$RUNNER_TEMP/legacy-env.py"
+
+          chmod 644 "$RUNNER_TEMP/legacy-env.py"
+
+      - name: Create legacy administrator-owned database
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          set -a
+          source .env
+          set +a
+
+          docker compose run --rm --no-deps \
+            -e POSTGRES_USER \
+            -e POSTGRES_PASSWORD \
+            -v "$RUNNER_TEMP/legacy-env.py:/app/migrations/env.py:ro" \
+            db-migrate alembic upgrade 0002
+
+      - name: Verify legacy database ownership
+        run: |
+          docker compose exec -T timescaledb \
+            sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -X -w -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' <<'SQL'
+          DO $$
+          BEGIN
+              IF NOT EXISTS (
+                  SELECT 1
+                  FROM public.alembic_version
+                  WHERE version_num = '0002'
+              ) THEN
+                  RAISE EXCEPTION 'Expected legacy revision 0002';
+              END IF;
+
+              IF NOT EXISTS (
+                  SELECT 1
+                  FROM pg_tables
+                  WHERE schemaname = 'public'
+                    AND tablename = 'telemetry'
+                    AND tableowner = current_user
+              ) THEN
+                  RAISE EXCEPTION 'Expected administrator ownership';
+              END IF;
+          END
+          $$;
+
+          INSERT INTO public.failures (raw_payload, error_reason)
+          VALUES ('{}', 'legacy_migration_test');
+          SQL
+
+      - name: Upgrade legacy database to least privilege
+        run: bash scripts/provision_database.sh
+
+      - name: Verify legacy database transition
+        run: |
+          docker compose exec -T timescaledb \
+            sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -X -w -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' <<'SQL'
+          DO $$
+          BEGIN
+              IF (
+                  SELECT COUNT(*)
+                  FROM pg_tables
+                  WHERE schemaname = 'public'
+                    AND tableowner = 'pipeline_owner'
+                    AND tablename IN (
+                        'alembic_version',
+                        'telemetry',
+                        'device_status',
+                        'current_alerts',
+                        'alert_history',
+                        'failures'
+                    )
+              ) <> 6 THEN
+                  RAISE EXCEPTION 'Application ownership transfer failed';
+              END IF;
+
+              IF NOT EXISTS (
+                  SELECT 1
+                  FROM public.failures
+                  WHERE error_reason = 'legacy_migration_test'
+              ) THEN
+                  RAISE EXCEPTION 'Existing failure record was lost';
+              END IF;
+
+              IF (
+                  SELECT COUNT(*)
+                  FROM timescaledb_information.jobs
+                  WHERE proc_name IN (
+                      'policy_retention',
+                      'cleanup_historical_data'
+                  )
+                    AND owner::text = 'pipeline_owner'
+                    AND scheduled
+              ) <> 2 THEN
+                  RAISE EXCEPTION 'Retention job ownership transfer failed';
+              END IF;
+
+              RAISE NOTICE 'Legacy database transition passed';
+          END
+          $$;
+          SQL
+
+      - name: Verify permissions after legacy transition
+        run: |
+          docker compose exec -T timescaledb \
+            sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -X -w -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
+            < database/tests/verify_permissions.sql
+
+      - name: Verify retention after legacy transition
+        run: |
+          docker compose exec -T timescaledb \
+            sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -X -w -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' \
+            < database/tests/verify_retention.sql
+
+      - name: Verify authentication after legacy transition
+        run: bash scripts/verify_db_authentication.sh
 
       - name: Collect migration logs on failure
         if: failure()

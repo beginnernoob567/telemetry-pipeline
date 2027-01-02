@@ -11,13 +11,8 @@ TOPICS = ["telemetry.cooling-units", "telemetry.pump-motors", "telemetry.failure
 POSTGRES_HOST = os.getenv("POSTGRES_HOST", "localhost")
 POSTGRES_PORT = int(os.getenv("POSTGRES_PORT", "5432"))
 POSTGRES_DB = os.getenv("POSTGRES_DB", "telemetry")
-POSTGRES_USER = os.getenv("POSTGRES_USER", "postgres")
-POSTGRES_PASSWORD = os.getenv("POSTGRES_PASSWORD", "postgres")
-
-DATABASE_URL = (
-    f"postgresql://{POSTGRES_USER}:{POSTGRES_PASSWORD}"
-    f"@{POSTGRES_HOST}:{POSTGRES_PORT}/{POSTGRES_DB}"
-)
+POSTGRES_USER = os.getenv("POSTGRES_USER", "pipeline_consumer")
+POSTGRES_PASSWORD = os.getenv("POSTGRES_PASSWORD")
 
 # ── Analysis ──────────────────────────────────────────────────────────────────
 DISCONNECTION_THRESHOLD_S = int(os.getenv("DISCONNECTION_THRESHOLD_S", "30"))
