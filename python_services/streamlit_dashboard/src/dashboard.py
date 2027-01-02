@@ -2,8 +2,12 @@
 from datetime import UTC, datetime
 
 import streamlit as st
-from config import SEVERITY_COLOURS, STATUS_COLOURS, STATUS_ICONS
+from config import STATUS_ICONS
 from queries import (
+    MAX_ACTIVE_ALERTS,
+    MAX_FAILURE_OFFSET,
+    MAX_FAILURE_PAGE_SIZE,
+    MAX_FLEET_ROWS,
     get_alert_counts,
     get_current_alerts,
     get_failure_count,
@@ -53,10 +57,12 @@ def render(on_device_select):
         st.info("No devices registered yet. Waiting for telemetry...")
         return
 
+    if len(fleet) >= MAX_FLEET_ROWS:
+        st.warning("Fleet display limit reached.")
+
     for device in fleet:
         status = device["status"]
         icon = STATUS_ICONS.get(status, "❓")
-        colour = STATUS_COLOURS.get(status, "#ffffff")
         since = device["since"]
         device["last_seen"]
         device_id = device["device_id"]
@@ -74,16 +80,13 @@ def render(on_device_select):
         )
 
         with col_icon:
-            st.markdown(f"<span style='font-size:20px'>{icon}</span>", unsafe_allow_html=True)
+            st.text(icon)
         with col_id:
-            st.markdown(f"**{device_id}**")
+            st.text(device_id)
         with col_type:
-            st.caption(device["device_type"])
+            st.text(device["device_type"])
         with col_status:
-            st.markdown(
-                f"<span style='color:{colour};font-weight:bold'>{status.upper()}</span>",
-                unsafe_allow_html=True,
-            )
+            st.text(status.upper())
         with col_since:
             st.caption(f"{since_str}")
         with col_btn:
@@ -98,26 +101,27 @@ def render(on_device_select):
     alerts = get_current_alerts()
 
     if not alerts:
-        st.success("No active alerts — fleet is operating normally.")
+        st.success("No active alerts recorded.")
     else:
+        if len(alerts) >= MAX_ACTIVE_ALERTS:
+            st.warning("Active alert display limit reached.")
+
         for alert in alerts:
             severity = alert["severity"]
-            colour = SEVERITY_COLOURS.get(severity, "#ffffff")
+            icon = {
+                "CRITICAL": "🔴",
+                "WARNING": "🟠",
+                "INFO": "🔵",
+            }.get(severity, "❓")
 
             with st.container(border=True):
                 c1, c2, c3 = st.columns([2, 1, 1])
 
                 with c1:
-                    st.markdown(
-                        f"<span style='color:{colour};font-weight:bold'>"
-                        f"[{severity}]</span> **{alert['device_id']}** "
-                        f"— {alert['metric']}",
-                        unsafe_allow_html=True,
-                    )
-                    st.caption(alert["message"])
+                    st.text(f"{icon} [{severity}] {alert['device_id']} — {alert['metric']}")
 
                 with c2:
-                    st.caption(f"Layer: `{alert['detection_layer']}`")
+                    st.text(f"Layer: {alert['detection_layer']}")
                     st.caption(f"Value: `{alert['value']:.2f}`")
 
                 with c3:
@@ -134,10 +138,23 @@ def render(on_device_select):
     if "dlq_page" not in st.session_state:
         st.session_state.dlq_page = 0
 
-    failures = get_recent_failures(limit=20, offset=st.session_state.dlq_page * 20)
+    max_page = MAX_FAILURE_OFFSET // MAX_FAILURE_PAGE_SIZE
+
+    st.session_state.dlq_page = max(0, min(st.session_state.dlq_page, max_page))
+
+    failures = get_recent_failures(
+        limit=MAX_FAILURE_PAGE_SIZE,
+        offset=st.session_state.dlq_page * MAX_FAILURE_PAGE_SIZE,
+    )
 
     if not failures:
-        st.success("No pipeline failures.")
+        if st.session_state.dlq_page == 0:
+            st.success("No pipeline failures.")
+        else:
+            st.info("No more pipeline failures on this page.")
+            if st.button("← Previous"):
+                st.session_state.dlq_page -= 1
+                st.rerun()
     else:
         for f in failures:
             with st.expander(
@@ -153,7 +170,12 @@ def render(on_device_select):
                 st.session_state.dlq_page -= 1
                 st.rerun()
         with c2:
-            if st.button("Next →") and len(failures) == 20:
+            if st.button(
+                "Next →",
+                disabled=(
+                    len(failures) < MAX_FAILURE_PAGE_SIZE or st.session_state.dlq_page >= max_page
+                ),
+            ):
                 st.session_state.dlq_page += 1
                 st.rerun()
 

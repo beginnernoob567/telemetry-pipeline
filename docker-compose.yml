@@ -134,6 +134,10 @@ services:
       REDPANDA_BROKERS: redpanda:9092
       BASE_TICK_MS: ${BASE_TICK_MS:-200}
       JITTER_MS: ${JITTER_MS:-30}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       redpanda-init:
         condition: service_completed_successfully
@@ -161,6 +165,10 @@ services:
       ISOLATION_FOREST_MIN_READINGS: ${ISOLATION_FOREST_MIN_READINGS:-50}
       ISOLATION_FOREST_RETRAIN_EVERY: ${ISOLATION_FOREST_RETRAIN_EVERY:-100}
       WATCHDOG_INTERVAL_S: ${WATCHDOG_INTERVAL_S:-10}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       redpanda-init:
         condition: service_completed_successfully
@@ -186,6 +194,18 @@ services:
       POSTGRES_USER: ${DASHBOARD_DB_USER}
       POSTGRES_PASSWORD: ${DASHBOARD_DB_PASSWORD}
       DASHBOARD_REFRESH_SECONDS: ${DASHBOARD_REFRESH_SECONDS:-10}
+      STREAMLIT_SERVER_ENABLE_XSRF_PROTECTION: "true"
+      STREAMLIT_SERVER_ENABLE_CORS: "true"
+      STREAMLIT_CLIENT_SHOW_ERROR_DETAILS: "none"
+      STREAMLIT_BROWSER_GATHER_USAGE_STATS: "false"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+    mem_limit: 512m
+    cpus: 0.75
+    pids_limit: 128
     ports:
       - "8501:8501"
     depends_on:
