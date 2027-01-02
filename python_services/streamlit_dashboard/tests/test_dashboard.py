@@ -44,3 +44,75 @@ def test_empty_fleet_summary(monkeypatch):
     ]
     st.info.assert_called_once()
     callback.assert_not_called()
+
+
+def test_public_fleet_rendering(monkeypatch):
+    st = MagicMock()
+    st.session_state = MagicMock()
+    st.session_state.__contains__.return_value = True
+    st.session_state.dlq_page = 0
+    st.columns.side_effect = lambda spec: [
+        MagicMock() for _ in range(spec if isinstance(spec, int) else len(spec))
+    ]
+    st.button.return_value = False
+
+    monkeypatch.setattr(dashboard, "st", st)
+    monkeypatch.setattr(dashboard, "get_fleet_summary", lambda: {"healthy": 1})
+    monkeypatch.setattr(dashboard, "get_alert_counts", lambda: {})
+    monkeypatch.setattr(dashboard, "get_failure_count", lambda: 1)
+
+    monkeypatch.setattr(
+        dashboard,
+        "get_fleet_status",
+        lambda: [
+            {
+                "device_id": "<b>synthetic-device</b>",
+                "device_type": "pump",
+                "status": "healthy",
+                "since": None,
+                "last_seen": None,
+            }
+        ],
+    )
+
+    monkeypatch.setattr(
+        dashboard,
+        "get_current_alerts",
+        lambda: [
+            {
+                "severity": "WARNING",
+                "device_id": "device-1",
+                "metric": "temperature",
+                "value": 80,
+                "detection_layer": "threshold",
+                "message": "SYNTHETIC_PRIVATE_ALERT",
+                "first_seen": None,
+                "last_updated": None,
+            }
+        ],
+    )
+
+    monkeypatch.setattr(
+        dashboard,
+        "get_recent_failures",
+        lambda **kwargs: [
+            {
+                "failure_id": 1,
+                "received_at": datetime(2026, 12, 24, tzinfo=UTC),
+                "resolved": False,
+                "raw_payload": "SYNTHETIC_PRIVATE_PAYLOAD",
+                "error_reason": "SYNTHETIC_PRIVATE_ERROR",
+            }
+        ],
+    )
+
+    dashboard.render(MagicMock())
+
+    st.text.assert_any_call("<b>synthetic-device</b>")
+
+    rendered = str(st.mock_calls)
+
+    assert "SYNTHETIC_PRIVATE_ALERT" not in rendered
+    assert "SYNTHETIC_PRIVATE_PAYLOAD" not in rendered
+    assert "SYNTHETIC_PRIVATE_ERROR" not in rendered
+    assert "unsafe_allow_html=True" not in rendered

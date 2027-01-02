@@ -3,8 +3,10 @@
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
-from config import SEVERITY_COLOURS, STATUS_COLOURS, STATUS_ICONS
+from config import SEVERITY_COLOURS, STATUS_ICONS
 from queries import (
+    MAX_ALERT_HISTORY,
+    MAX_TELEMETRY_ROWS,
     get_device_alert_history,
     get_device_status,
     get_device_telemetry,
@@ -22,7 +24,8 @@ def render(device_id: str, on_back):
         on_back()
         return
 
-    st.title(f"📟 Device Detail — {device_id}")
+    st.title("📟 Device Detail")
+    st.text(device_id)
 
     # ── Device status header ──────────────────────────────────────────────────
     status_row = get_device_status(device_id)
@@ -30,21 +33,17 @@ def render(device_id: str, on_back):
     if status_row:
         status = status_row["status"]
         icon = STATUS_ICONS.get(status, "❓")
-        colour = STATUS_COLOURS.get(status, "#ffffff")
         last_seen = status_row["last_seen"]
 
         c1, c2, c3 = st.columns(3)
         with c1:
-            st.markdown(
-                f"**Status:** <span style='color:{colour}'>{icon} {status.upper()}</span>",
-                unsafe_allow_html=True,
-            )
+            st.text(f"Status: {icon} {status.upper()}")
         with c2:
-            st.markdown(f"**Type:** `{status_row['device_type']}`")
+            st.text(f"Type: {status_row['device_type']}")
         with c3:
-            st.markdown(f"**Last seen:** `{_fmt_time(last_seen)}`")
+            st.text(f"Last seen: {_fmt_time(last_seen)}")
     else:
-        st.warning(f"No status record found for {device_id}")
+        st.warning("No status record found for this device.")
 
     st.divider()
 
@@ -60,6 +59,11 @@ def render(device_id: str, on_back):
     st.subheader("📈 Metric History")
 
     telemetry = get_device_telemetry(device_id, minutes=minutes)
+    alert_history = get_device_alert_history(device_id, limit=MAX_ALERT_HISTORY)
+    alert_df = pd.DataFrame(alert_history)
+
+    if len(telemetry) >= MAX_TELEMETRY_ROWS:
+        st.warning("Telemetry display limit reached. Showing newest readings.")
 
     if not telemetry:
         st.info(f"No telemetry data in the last {minutes} minutes.")
@@ -87,8 +91,6 @@ def render(device_id: str, on_back):
             )
 
             # overlay alert markers if any
-            alert_history = get_device_alert_history(device_id, limit=200)
-            alert_df = pd.DataFrame(alert_history)
 
             if not alert_df.empty and "metric" in alert_df.columns:
                 metric_alerts = alert_df[alert_df["metric"] == metric]
@@ -99,7 +101,8 @@ def render(device_id: str, on_back):
                     )
                     # only show alerts within the selected window
                     metric_alerts = metric_alerts[
-                        metric_alerts["timestamp"] >= df["timestamp"].min()
+                        (metric_alerts["timestamp"] >= df["timestamp"].min())
+                        & (metric_alerts["timestamp"] <= df["timestamp"].max())
                     ]
 
                     if not metric_alerts.empty:
@@ -139,29 +142,28 @@ def render(device_id: str, on_back):
     # ── Alert history ─────────────────────────────────────────────────────────
     st.subheader("🚨 Alert History")
 
-    alert_history = get_device_alert_history(device_id)
+    if len(alert_history) > 50:
+        st.caption("Showing the latest 50 alerts.")
 
     if not alert_history:
         st.success("No alerts recorded for this device.")
     else:
-        for alert in alert_history:
+        for alert in alert_history[:50]:
             severity = alert["severity"]
-            colour = SEVERITY_COLOURS.get(severity, "#ffffff")
+            icon = {
+                "CRITICAL": "🔴",
+                "WARNING": "🟠",
+                "INFO": "🔵",
+            }.get(severity, "❓")
 
             with st.container(border=True):
                 c1, c2 = st.columns([3, 1])
 
                 with c1:
-                    st.markdown(
-                        f"<span style='color:{colour};font-weight:bold'>"
-                        f"[{severity}]</span> **{alert['metric']}** "
-                        f"= `{alert['value']:.2f}`",
-                        unsafe_allow_html=True,
-                    )
-                    st.caption(alert["message"])
+                    st.text(f"{icon} [{severity}] {alert['metric']} = {alert['value']:.2f}")
 
                 with c2:
-                    st.caption(f"`{alert['detection_layer']}`")
+                    st.text(alert["detection_layer"])
                     st.caption(_fmt_time(alert["timestamp"]))
 
 

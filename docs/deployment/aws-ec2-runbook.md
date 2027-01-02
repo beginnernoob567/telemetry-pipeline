@@ -61,6 +61,7 @@ Choose a strong unique password interactively; never commit the hash or key. Reg
 Transfer the reviewed infra files to the host. From their parent repository directory on EC2 (or an equivalent temporary staging directory):
 
 ```bash
+sudo install -m 0644 infra/nginx/limits.conf /etc/nginx/conf.d/limits.conf
 sudo install -m 0644 infra/nginx/telemetry.conf /etc/nginx/sites-available/telemetry.krishrajpal.dev
 sudo install -m 0644 infra/nginx/reject-default.conf /etc/nginx/sites-available/reject-default
 sudo nginx -t && sudo systemctl reload nginx
@@ -171,3 +172,48 @@ Administrator credential rotation is a separate administrative operation. Editin
 ## Evidence and limitations
 
 Production issuance, local WebSocket 101, public 301/401, authenticated browser charts, and staging renewal with successful reload at 18:20:05 UTC were observed. Final SG screenshot and sustained automatic refresh interval are not independently verified. Actual unattended renewal, capacity/load, reboot recovery and backup restoration remain untested. See [accepted risks](accepted-risks.md).
+
+## Public dashboard hardening
+
+See [ADR 009](../adr/009-public-dashboard-hardening.md)
+for the application, container and ingress security controls.
+
+### Deployment precautions
+
+- Keep Basic Authentication enabled during deployment.
+- Back up the current Compose configuration, image references
+  and Nginx configuration before making changes.
+- Record whether limits.conf existed before deployment.
+- Install limits.conf in /etc/nginx/conf.d/ before installing
+  the updated telemetry virtual host.
+- Run nginx -t before reloading Nginx.
+- Recreate only application containers affected by the release.
+- Do not recreate the database or broker unnecessarily.
+
+### Post-deployment verification
+
+- Verify application containers remain non-root.
+- Verify capability sets are zero and NoNewPrivs is enabled.
+- Verify dashboard memory, CPU and PID limits.
+- Verify Streamlit security configuration.
+- Verify authenticated HTTPS and WebSocket functionality.
+- Verify dashboard refresh, device charts and pagination.
+- Verify telemetry ingestion and data freshness.
+- Verify controlled HTTP rate limiting and recovery.
+- Inspect container restarts, OOM state and resource consumption.
+
+### Rollback
+
+If application verification fails, restore the previous Compose
+configuration and pinned image references, then recreate the
+affected application containers.
+
+If Nginx verification fails, restore the previous virtual host
+and shared configuration files. Remove limits.conf only if it
+was newly introduced by this deployment.
+
+Validate the restored Nginx configuration with nginx -t before
+reloading.
+
+Do not remove Basic Authentication until all public launch
+acceptance criteria have been satisfied and approval is given.

@@ -68,3 +68,23 @@ Production mitigation remains pending until successful CI execution,
 deployment and post-deployment verification.
 
 Anonymous access remains disabled.
+
+## Public dashboard resource and ingress limitations
+
+Introduced by Task 014c and documented in ADR 009.
+
+| Risk | Mitigation | Follow-up |
+|---|---|---|
+| Public traffic exhausts dashboard resources | Container resource limits, caching and Nginx ingress limits | Monitor after deployment |
+| Legitimate users receive HTTP 429 | Burst allowance and bounded concurrency | Review observed traffic |
+| Cached information becomes stale | Short cache TTL | Explicit freshness indicators in Task 020 |
+| Partial information remains visible after a late query failure | Generic database error boundary | Improve presentation in Task 020 |
+| WebSocket messages bypass HTTP request-rate limiting | Connection limits and container resource limits | Monitor public session behaviour |
+| Local tests underestimate production load | Runtime resource checks and staged launch | Verify on EC2 before anonymous access |
+
+These controls reduce exposure but do not guarantee protection
+against distributed denial-of-service attacks.
+
+Public launch remains conditional on production verification,
+operational safeguards and review of outstanding dependency
+security exceptions.

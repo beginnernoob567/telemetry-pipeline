@@ -1,9 +1,11 @@
 # streamlit_dashboard/queries.py
 import json
 import logging
+from contextlib import closing
 
 import psycopg2
 import psycopg2.extras
+import streamlit as st
 from config import (
     POSTGRES_DB,
     POSTGRES_HOST,
@@ -13,6 +15,19 @@ from config import (
 )
 
 logger = logging.getLogger(__name__)
+
+QUERY_CACHE_TTL_SECONDS = 10
+QUERY_CACHE_MAX_ENTRIES = 128
+MAX_TELEMETRY_ROWS = 10_000
+MAX_FLEET_ROWS = 100
+MAX_ACTIVE_ALERTS = 100
+MAX_ALERT_HISTORY = 200
+MAX_FAILURE_PAGE_SIZE = 20
+MAX_FAILURE_OFFSET = 980
+
+
+class DashboardDataError(RuntimeError):
+    """Dashboard data could not be retrieved."""
 
 
 def get_connection():
@@ -25,19 +40,26 @@ def get_connection():
         dbname=POSTGRES_DB,
         user=POSTGRES_USER,
         password=POSTGRES_PASSWORD,
+        connect_timeout=3,
+        options="-c statement_timeout=5000 -c lock_timeout=2000",
     )
 
 
+@st.cache_data(
+    ttl=QUERY_CACHE_TTL_SECONDS,
+    max_entries=QUERY_CACHE_MAX_ENTRIES,
+    show_spinner=False,
+)
 def fetch(query: str, params: tuple = ()) -> list[dict]:
-    """Execute a read-only query and return rows as dicts."""
+    """Execute a bounded read query and cache successful results."""
     try:
-        with get_connection() as conn:
+        with closing(get_connection()) as conn, conn:
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 cur.execute(query, params)
                 return [dict(r) for r in cur.fetchall()]
-    except Exception as exc:
-        logger.error("Query failed: %s | %s", exc, query[:100])
-        return []
+    except (psycopg2.Error, RuntimeError) as exc:
+        logger.exception("Query failed")
+        raise DashboardDataError("Telemetry data is temporarily unavailable.") from exc
 
 
 # ── Fleet overview ────────────────────────────────────────────────────────────
@@ -60,7 +82,9 @@ def get_fleet_status() -> list[dict]:
                 ELSE 3
             END,
             device_id
-        """
+        LIMIT %s
+        """,
+        (MAX_FLEET_ROWS,),
     )
 
 
@@ -91,7 +115,6 @@ def get_current_alerts() -> list[dict]:
             value,
             severity,
             detection_layer,
-            message,
             first_seen,
             last_updated
         FROM current_alerts
@@ -102,7 +125,9 @@ def get_current_alerts() -> list[dict]:
                 ELSE 3
             END,
             last_updated DESC
-        """
+        LIMIT %s
+        """,
+        (MAX_ACTIVE_ALERTS,),
     )
 
 
@@ -132,6 +157,8 @@ def get_device_telemetry(
     Returns recent telemetry for one device.
     Expands the metrics JSONB into flat rows for charting.
     """
+    minutes = max(5, min(int(minutes), 60))
+
     rows = fetch(
         """
         SELECT timestamp, metrics
@@ -139,13 +166,14 @@ def get_device_telemetry(
         WHERE
             device_id = %s
             AND timestamp > NOW() - (%s || ' minutes')::INTERVAL
-        ORDER BY timestamp ASC
+        ORDER BY timestamp DESC
+        LIMIT %s
         """,
-        (device_id, str(minutes)),
+        (device_id, str(minutes), MAX_TELEMETRY_ROWS),
     )
     # expand JSONB metrics into flat structure
     expanded = []
-    for row in rows:
+    for row in reversed(rows):
         metrics = row["metrics"]
         if isinstance(metrics, str):
             metrics = json.loads(metrics)
@@ -169,14 +197,13 @@ def get_device_alert_history(
             value,
             severity,
             detection_layer,
-            message,
             timestamp
         FROM alert_history
         WHERE device_id = %s
         ORDER BY timestamp DESC
         LIMIT %s
         """,
-        (device_id, limit),
+        (device_id, max(1, min(int(limit), MAX_ALERT_HISTORY))),
     )
 
 
@@ -203,7 +230,10 @@ def get_recent_failures(limit: int = 20, offset: int = 0) -> list[dict]:
         ORDER BY received_at DESC
         LIMIT %s OFFSET %s
         """,
-        (limit, offset),
+        (
+            max(1, min(int(limit), MAX_FAILURE_PAGE_SIZE)),
+            max(0, min(int(offset), MAX_FAILURE_OFFSET)),
+        ),
     )
 
 

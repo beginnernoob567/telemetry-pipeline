@@ -7,7 +7,7 @@ POSTGRES_DB = os.getenv("POSTGRES_DB", "telemetry")
 POSTGRES_USER = os.getenv("POSTGRES_USER", "pipeline_dashboard")
 POSTGRES_PASSWORD = os.getenv("POSTGRES_PASSWORD")
 
-DASHBOARD_REFRESH_SECONDS = int(os.getenv("DASHBOARD_REFRESH_SECONDS", "10"))
+DASHBOARD_REFRESH_SECONDS = max(10, int(os.getenv("DASHBOARD_REFRESH_SECONDS", "10")))
 
 # Severity colour mapping
 SEVERITY_COLOURS = {
