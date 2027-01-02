@@ -20,6 +20,7 @@ def service(monkeypatch, db):
     ):
         monkeypatch.setattr(consumer, name, AsyncMock())
     consumer.insert_telemetry.return_value = True
+    consumer.update_last_seen.return_value = True
     return instance
 
 
@@ -76,3 +77,44 @@ def test_resolution_after_three_clean_readings(service, raw, db):
     consumer.resolve_alert.assert_awaited_once_with(
         pool=service.pool, device_id="IN_BLR_CHIL_01", metric="ambient_temp_c"
     )
+
+
+def test_anomaly_resets_clean_streak(service, raw, db):
+    _, conn = db
+    conn.fetch.return_value = [{"metric": "ambient_temp_c"}]
+
+    anomaly = SimpleNamespace(metric="ambient_temp_c")
+
+    service.analyser.analyse = Mock(side_effect=[[], [], [anomaly], [], [], []])
+
+    async def process():
+        for _ in range(5):
+            await service._process(SimpleNamespace(value=raw))
+
+        consumer.resolve_alert.assert_not_awaited()
+
+        await service._process(SimpleNamespace(value=raw))
+
+    asyncio.run(process())
+
+    consumer.handle_anomalies.assert_awaited_once()
+
+    consumer.resolve_alert.assert_awaited_once_with(
+        pool=service.pool,
+        device_id="IN_BLR_CHIL_01",
+        metric="ambient_temp_c",
+    )
+
+
+def test_stale_reading_is_stored_but_not_analysed(service, raw):
+    consumer.update_last_seen.return_value = False
+    service.analyser.analyse = Mock()
+
+    asyncio.run(service._process(SimpleNamespace(value=raw)))
+
+    consumer.insert_telemetry.assert_awaited_once()
+    consumer.update_last_seen.assert_awaited_once()
+    service.analyser.analyse.assert_not_called()
+    consumer.handle_anomalies.assert_not_awaited()
+    consumer.resolve_alert.assert_not_awaited()
+    service._consumer.commit.assert_awaited_once()

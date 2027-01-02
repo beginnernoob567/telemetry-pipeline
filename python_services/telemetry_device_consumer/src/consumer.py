@@ -87,18 +87,19 @@ class TelemetryConsumer:
             # do not commit — replay this message on restart
             return
 
-        # ── Step 3: Update device last_seen ───────────────────────────────────
-        # runs regardless of duplicate status — a duplicate still proves
-        # the device is alive
-        await update_last_seen(
+        # ── Step 3: Update device connectivity ───────────────────────────────
+        advances_live_state = await update_last_seen(
             pool=self.pool,
             device_id=reading.device_id,
             device_type=reading.device_type,
             now=reading.timestamp,
         )
 
-        if not inserted:
-            logger.debug("Duplicate reading discarded for %s", reading.device_id)
+        if not inserted or not advances_live_state:
+            logger.debug(
+                "Skipping live analysis for duplicate or stale reading: %s",
+                reading.device_id,
+            )
             await self._consumer.commit()
             return
 
@@ -113,6 +114,7 @@ class TelemetryConsumer:
 
         # ── Step 5: Handle alerts ─────────────────────────────────────────────
         if anomalies:
+            self._clean_streak[reading.device_id] = 0
             await handle_anomalies(
                 pool=self.pool,
                 device_id=reading.device_id,
