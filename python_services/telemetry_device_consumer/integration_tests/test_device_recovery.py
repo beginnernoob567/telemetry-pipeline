@@ -3,8 +3,8 @@ from contextlib import asynccontextmanager
 from datetime import timedelta
 from uuid import uuid4
 
-from analyser import AnomalyResult
 from alerting import handle_anomalies, resolve_alert
+from analyser import AnomalyResult
 from storage import (
     DISCONNECTION_THRESHOLD_S,
     create_pool,
@@ -77,9 +77,7 @@ async def main():
                     )
 
                 async def heartbeat(timestamp):
-                    return await update_last_seen(
-                        db, device, "CHIL", timestamp
-                    )
+                    return await update_last_seen(db, device, "CHIL", timestamp)
 
                 async def anomaly(timestamp):
                     return await handle_anomalies(
@@ -108,9 +106,7 @@ async def main():
 
                 now = await conn.fetchval("SELECT NOW()")
 
-                old = now - timedelta(
-                    seconds=DISCONNECTION_THRESHOLD_S + 60
-                )
+                old = now - timedelta(seconds=DISCONNECTION_THRESHOLD_S + 60)
 
                 check(
                     not await heartbeat(old),
@@ -231,9 +227,7 @@ async def main():
                     old,
                 )
 
-                disconnected = await mark_devices_disconnected(
-                    db, DISCONNECTION_THRESHOLD_S
-                )
+                disconnected = await mark_devices_disconnected(db, DISCONNECTION_THRESHOLD_S)
 
                 check(
                     device in disconnected,
@@ -242,9 +236,7 @@ async def main():
 
                 before = await state()
 
-                await update_device_health(
-                    db, device, "healthy"
-                )
+                await update_device_health(db, device, "healthy")
 
                 check(
                     await state() == before,
@@ -252,9 +244,7 @@ async def main():
                 )
 
                 check(
-                    not await heartbeat(
-                        old + timedelta(seconds=1)
-                    ),
+                    not await heartbeat(old + timedelta(seconds=1)),
                     "Newer but expired telemetry cannot reconnect device",
                 )
 
@@ -281,9 +271,7 @@ async def main():
                     old,
                 )
 
-                await mark_devices_disconnected(
-                    db, DISCONNECTION_THRESHOLD_S
-                )
+                await mark_devices_disconnected(db, DISCONNECTION_THRESHOLD_S)
 
                 before = await state()
 
