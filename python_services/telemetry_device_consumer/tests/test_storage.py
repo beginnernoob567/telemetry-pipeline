@@ -76,3 +76,50 @@ def test_create_pool_uses_configured_credentials(monkeypatch, db):
         min_size=2,
         max_size=10,
     )
+
+
+@pytest.mark.parametrize(
+    "row,expected",
+    [
+        ({"fresh": True}, True),
+        ({"fresh": False}, False),
+        (None, False),
+    ],
+)
+def test_update_last_seen(db, timestamp, row, expected):
+    pool, conn = db
+    conn.fetchrow.return_value = row
+
+    result = asyncio.run(storage.update_last_seen(pool, "IN_BLR_CHIL_01", "CHIL", timestamp))
+
+    assert result is expected
+    assert conn.fetchrow.call_args.args[1:] == (
+        "IN_BLR_CHIL_01",
+        "CHIL",
+        timestamp,
+        storage.DISCONNECTION_THRESHOLD_S,
+    )
+
+
+@pytest.mark.parametrize("status", ["healthy", "unhealthy"])
+def test_update_device_health(db, status):
+    pool, conn = db
+
+    asyncio.run(storage.update_device_health(pool, "IN_BLR_CHIL_01", status))
+
+    conn.execute.assert_awaited_once()
+
+    assert conn.execute.call_args.args[1:] == (
+        "IN_BLR_CHIL_01",
+        status,
+        storage.DISCONNECTION_THRESHOLD_S,
+    )
+
+
+def test_invalid_health_status(db):
+    pool, conn = db
+
+    with pytest.raises(ValueError, match="Invalid device health"):
+        asyncio.run(storage.update_device_health(pool, "IN_BLR_CHIL_01", "disconnected"))
+
+    conn.execute.assert_not_awaited()

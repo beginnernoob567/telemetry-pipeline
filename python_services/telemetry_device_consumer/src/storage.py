@@ -1,9 +1,10 @@
 # telemetry_device_consumer/storage.py
 import logging
-from datetime import UTC, datetime
+from datetime import datetime
 
 import asyncpg
 from config import (
+    DISCONNECTION_THRESHOLD_S,
     POSTGRES_DB,
     POSTGRES_HOST,
     POSTGRES_PASSWORD,
@@ -77,73 +78,81 @@ async def update_last_seen(
     pool: asyncpg.Pool,
     device_id: str,
     device_type: str,
-    now: datetime | None = None,
-) -> None:
+    now: datetime,
+) -> bool:
+    """Record telemetry and recover connectivity from fresh readings.
+
+    Returns True when the reading advances the device's live state.
+    Older readings must not overwrite newer operational state.
     """
-    Record that a device is still alive without changing its status.
-
-    Called on every valid reading (Step 3 of the consume pipeline).
-    Deliberately does NOT overwrite `status` — so an "unhealthy" or
-    "disconnected" device stays in that state until the alert or watchdog
-    explicitly resolves it.
-
-    On first sight of a device, inserts a 'healthy' row so the dashboard
-    can display it immediately.
-    """
-    now = now or datetime.now(UTC)
-
     async with pool.acquire() as conn:
-        await conn.execute(
+        row = await conn.fetchrow(
             """
             INSERT INTO device_status
                 (device_id, device_type, status, since, last_seen)
-            VALUES ($1, $2, 'healthy', $3, $3)
-            ON CONFLICT (device_id) DO UPDATE SET
-                last_seen   = EXCLUDED.last_seen,
-                device_type = EXCLUDED.device_type
-                -- status and since are intentionally left unchanged
-            """,
-            device_id,
-            device_type,
-            now,
-        )
-
-
-async def upsert_device_status(
-    pool: asyncpg.Pool,
-    device_id: str,
-    device_type: str,
-    status: str,  # healthy / unhealthy / disconnected
-    now: datetime | None = None,
-) -> None:
-    """
-    Insert or update the device_status row for this device.
-    `since` is only updated when the status actually changes.
-    `last_seen` is always updated on every healthy reading.
-    """
-    now = now or datetime.now(UTC)
-
-    async with pool.acquire() as conn:
-        await conn.execute(
-            """
-            INSERT INTO device_status
-                (device_id, device_type, status, since, last_seen)
-            VALUES ($1, $2, $3, $4, $4)
+            VALUES (
+                $1::varchar, $2::varchar,
+                CASE
+                    WHEN $3::timestamptz < NOW() - ($4::integer * INTERVAL '1 second')
+                        THEN 'disconnected'
+                    WHEN EXISTS (
+                        SELECT 1 FROM current_alerts
+                        WHERE device_id = $1::varchar
+                    ) THEN 'unhealthy'
+                    ELSE 'healthy'
+                END,
+                NOW(), $3::timestamptz
+            )
             ON CONFLICT (device_id) DO UPDATE SET
                 last_seen = EXCLUDED.last_seen,
-                -- only update status and since when status actually changes
-                since = CASE
-                    WHEN device_status.status != EXCLUDED.status
-                    THEN EXCLUDED.since
-                    ELSE device_status.since
+                device_type = EXCLUDED.device_type,
+                status = CASE
+                    WHEN device_status.status = 'disconnected'
+                        THEN EXCLUDED.status
+                    ELSE device_status.status
                 END,
-                status = EXCLUDED.status,
-                device_type = EXCLUDED.device_type
+                since = CASE
+                    WHEN device_status.status = 'disconnected'
+                         AND EXCLUDED.status != 'disconnected'
+                        THEN NOW()
+                    ELSE device_status.since
+                END
+            WHERE EXCLUDED.last_seen > device_status.last_seen
+            RETURNING
+                last_seen >= NOW() - ($4::integer * INTERVAL '1 second')
+                AS fresh
             """,
             device_id,
             device_type,
-            status,
             now,
+            DISCONNECTION_THRESHOLD_S,
+        )
+    return row is not None and row["fresh"]
+
+
+async def update_device_health(
+    pool: asyncpg.Pool,
+    device_id: str,
+    status: str,
+) -> None:
+    """Update health without modifying connectivity timestamps."""
+    if status not in {"healthy", "unhealthy"}:
+        raise ValueError("Invalid device health status")
+
+    async with pool.acquire() as conn:
+        await conn.execute(
+            """
+            UPDATE device_status
+            SET status = $2,
+                since = NOW()
+            WHERE device_id = $1
+              AND status != 'disconnected'
+              AND status != $2
+              AND last_seen >= NOW() - ($3::integer * INTERVAL '1 second')
+            """,
+            device_id,
+            status,
+            DISCONNECTION_THRESHOLD_S,
         )
 
 
