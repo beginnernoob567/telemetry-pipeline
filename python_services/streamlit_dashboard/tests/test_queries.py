@@ -102,3 +102,29 @@ def test_query_forwarding(fetch, function, args, params):
     fetch.return_value = [{"example": 1}]
     assert getattr(queries, function)(*args) == fetch.return_value
     assert (fetch.call_args.args[1] if len(fetch.call_args.args) > 1 else ()) == params
+
+
+def test_recent_failures_excludes_sensitive_columns(fetch):
+    fetch.return_value = []
+
+    queries.get_recent_failures()
+
+    sql = fetch.call_args.args[0].lower()
+
+    assert "raw_payload" not in sql
+    assert "error_reason" not in sql
+    assert "failure_id" in sql
+    assert "received_at" in sql
+    assert "resolved" in sql
+
+
+def test_connection_requires_password(monkeypatch):
+    monkeypatch.setattr(queries, "POSTGRES_PASSWORD", None)
+
+    connect = MagicMock()
+    monkeypatch.setattr(queries.psycopg2, "connect", connect)
+
+    with pytest.raises(RuntimeError, match="POSTGRES_PASSWORD"):
+        queries.get_connection()
+
+    connect.assert_not_called()

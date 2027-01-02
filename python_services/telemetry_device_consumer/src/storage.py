@@ -17,6 +17,9 @@ logger = logging.getLogger(__name__)
 
 async def create_pool() -> asyncpg.Pool:
     """Create and return an asyncpg connection pool."""
+    if not POSTGRES_PASSWORD:
+        raise RuntimeError("POSTGRES_PASSWORD must be configured")
+
     pool = await asyncpg.create_pool(
         host=POSTGRES_HOST,
         port=POSTGRES_PORT,

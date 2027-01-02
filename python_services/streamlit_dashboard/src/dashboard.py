@@ -141,11 +141,11 @@ def render(on_device_select):
     else:
         for f in failures:
             with st.expander(
-                f"❌ {f['error_reason']} — {_fmt_time(f['received_at'])}",
+                f"Pipeline failure — {_fmt_time(f['received_at'])}",
                 expanded=False,
             ):
-                st.code(f["raw_payload"][:500], language="json")
                 st.caption(f"Resolved: {'✅' if f['resolved'] else '❌'}")
+                st.caption("Detailed diagnostics are restricted to operators.")
 
         c1, c2 = st.columns(2)
         with c1:

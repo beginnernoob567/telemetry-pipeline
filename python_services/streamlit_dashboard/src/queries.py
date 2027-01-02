@@ -16,6 +16,9 @@ logger = logging.getLogger(__name__)
 
 
 def get_connection():
+    if not POSTGRES_PASSWORD:
+        raise RuntimeError("POSTGRES_PASSWORD must be configured")
+
     return psycopg2.connect(
         host=POSTGRES_HOST,
         port=POSTGRES_PORT,
@@ -195,7 +198,7 @@ def get_device_status(device_id: str) -> dict | None:
 def get_recent_failures(limit: int = 20, offset: int = 0) -> list[dict]:
     return fetch(
         """
-        SELECT failure_id, raw_payload, error_reason, received_at, resolved
+        SELECT failure_id, received_at, resolved
         FROM failures
         ORDER BY received_at DESC
         LIMIT %s OFFSET %s

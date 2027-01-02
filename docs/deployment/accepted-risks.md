@@ -23,8 +23,8 @@ Complete Task 013 using Nginx Basic Authentication over HTTPS, rather than expan
 
 | ID | Priority | Residual risk | Interim mitigation / constraint | Follow-up |
 |---|---|---|---|---|
-| R01 | High | Shared DB superuser and unnecessary credential exposure | Basic Auth reduces anonymous reach, not compromise impact; keep DB private. | 014 |
-| R02 | High | Raw DLQ payloads, exception strings and dynamic HTML | Trusted users only; no real/customer data; do not publish credentials. | 014 |
+| R01 | High | Shared DB superuser and unnecessary credential exposure in the deployed environment | Dedicated roles, restricted grants, SCRAM authentication and service credential isolation implemented and locally verified. CI and production rollout pending. | 014b |
+| R02 | High | Sensitive failure diagnostics and dynamic HTML | Dashboard access to raw failure payloads and error reasons restricted locally under Task 014b. Production rollout and remaining presentation security controls pending. Keep Basic Auth enabled. | 014b/014c |
 | R03 | High | Unbounded public connection pressure and query workload | Strong unique password, HTTPS only, inspect logs/resources; Basic Auth does not stop DoS. | 014/017 |
 | R04 | High | Potential skipped Kafka offsets after failed writes | Synthetic data only; investigate errors; no zero-loss claim. | 015 |
 | R05 | High | Disk exhaustion and simulator timing mismatch | Environment-driven simulator timing implemented; production deployment and resource savings verification pending. Continue daily disk monitoring; see triggers below. | 016/017 |
@@ -54,3 +54,17 @@ Reassess before anonymous access, real data ingestion, material traffic growth, 
 ## Limitations
 
 Static source review and local deployment checks are not penetration, load, permission or recovery tests. No confirmed secret leak or message loss. The deployed simulator source still needs reconciliation with repository source. Basic Auth/TLS controls are live and tested; final SG screenshot remains pending. Single-instance architecture is not HA. This document records the agreed strategy and proposed conditional risk treatment, not a claim of full production readiness.
+
+## Database security follow-up — 2027-01-02
+
+Task 014b implements dedicated database identities, least-privilege
+permissions, explicit service environment configuration and SCRAM
+authentication.
+
+Local authorization, authentication, application smoke tests and
+repeat provisioning checks passed.
+
+Production mitigation remains pending until successful CI execution,
+deployment and post-deployment verification.
+
+Anonymous access remains disabled.
